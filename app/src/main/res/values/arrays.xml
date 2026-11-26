@@ -19,4 +19,25 @@
         <item>Otros ingresos</item>
     </string-array>
 
+    <!-- Colores por categoría, en el mismo orden que los arreglos anteriores -->
+    <integer-array name="colores_gasto">
+        <item>@color/grafica_1</item>
+        <item>@color/grafica_2</item>
+        <item>@color/grafica_3</item>
+        <item>@color/grafica_4</item>
+        <item>@color/grafica_5</item>
+        <item>@color/grafica_6</item>
+        <item>@color/grafica_7</item>
+        <item>@color/grafica_8</item>
+        <item>@color/grafica_9</item>
+    </integer-array>
+
+    <integer-array name="colores_ingreso">
+        <item>@color/grafica_1</item>
+        <item>@color/grafica_2</item>
+        <item>@color/grafica_3</item>
+        <item>@color/grafica_6</item>
+        <item>@color/grafica_9</item>
+    </integer-array>
+
 </resources>

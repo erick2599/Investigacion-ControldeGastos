@@ -9,4 +9,15 @@
     <color name="texto_secundario">#666666</color>
     <color name="rojo_gasto">#C62828</color>
     <color name="borde">#E0E0E0</color>
+
+    <!-- Paleta para las gráficas de informes -->
+    <color name="grafica_1">#2E7D32</color>
+    <color name="grafica_2">#1976D2</color>
+    <color name="grafica_3">#EF6C00</color>
+    <color name="grafica_4">#7B1FA2</color>
+    <color name="grafica_5">#C62828</color>
+    <color name="grafica_6">#00838F</color>
+    <color name="grafica_7">#F9A825</color>
+    <color name="grafica_8">#5D4037</color>
+    <color name="grafica_9">#455A64</color>
 </resources>

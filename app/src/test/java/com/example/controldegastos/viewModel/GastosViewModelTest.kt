@@ -3,6 +3,7 @@ package com.example.controldegastos.viewModel
 import android.net.Uri
 import com.example.controldegastos.MainDispatcherRule
 import com.example.controldegastos.data.GastosRepository
+import com.example.controldegastos.domain.Periodo
 import com.example.controldegastos.model.Gasto
 import com.example.controldegastos.model.Ingreso
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -16,6 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.util.Calendar
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GastosViewModelTest {
@@ -179,6 +181,38 @@ class GastosViewModelTest {
 
         assertEquals("Ana", viewModel.nombreUsuario.value)
         assertTrue(repositorio.migracionEjecutada)
+    }
+
+    @Test
+    fun `los informes se recalculan al cambiar el periodo`() = runTest {
+        val ahora = System.currentTimeMillis()
+        val mesPasado = Calendar.getInstance().apply {
+            timeInMillis = ahora
+            add(Calendar.MONTH, -1)
+        }.timeInMillis
+        repositorio.ingresosFlow.value = listOf(
+            Ingreso(id = "i1", monto = 100.0, categoria = "Salario", fechaMillis = ahora)
+        )
+        repositorio.gastosFlow.value = listOf(
+            Gasto(id = "g1", monto = 10.0, categoriaLaboral = "Comida", fechaMillis = ahora),
+            Gasto(id = "g2", monto = 50.0, categoriaLaboral = "Comida", fechaMillis = mesPasado)
+        )
+
+        val viewModel = GastosViewModel(repositorio)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.informesUiState.collect { }
+        }
+        advanceUntilIdle()
+
+        assertEquals(Periodo.MES_ACTUAL, viewModel.periodo.value)
+        assertEquals(1_000L, viewModel.informesUiState.value.resumen?.gastosCentavos)
+        assertEquals(10_000L, viewModel.informesUiState.value.resumen?.ingresosCentavos)
+
+        viewModel.cambiarPeriodo(Periodo.TODO)
+        advanceUntilIdle()
+
+        assertEquals(Periodo.TODO, viewModel.periodo.value)
+        assertEquals(6_000L, viewModel.informesUiState.value.resumen?.gastosCentavos)
     }
 
     private class FakeGastosRepository : GastosRepository {

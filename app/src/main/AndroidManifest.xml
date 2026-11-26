@@ -32,6 +32,11 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".view.InformesActivity"
+            android:exported="false"
+            android:label="@string/informes" />
+
+        <activity
             android:name=".view.Register"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />

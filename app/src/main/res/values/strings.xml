@@ -132,4 +132,25 @@
     <string name="eliminar_gasto">Eliminar gasto</string>
     <string name="eliminar_ingreso">Eliminar ingreso</string>
     <string name="eliminar_movimiento_mensaje">¿Deseas eliminar \"%1$s\"?</string>
+
+    <!-- Informes -->
+    <string name="informes">Informes</string>
+    <string name="informes_descripcion">Analiza tus gastos e ingresos por categoría</string>
+    <string name="volver">Volver</string>
+    <string name="periodo">Periodo</string>
+    <string name="periodo_mes">Este mes</string>
+    <string name="periodo_3_meses">3 meses</string>
+    <string name="periodo_todo">Todo</string>
+    <string name="kpi_ingresos">Ingresos</string>
+    <string name="kpi_gastos">Gastos</string>
+    <string name="kpi_balance">Balance</string>
+    <string name="kpi_ahorro">Ahorro</string>
+    <string name="total_del_periodo">Total del periodo</string>
+    <string name="porcentaje_formato">%1$.1f%%</string>
+    <string name="gastos_por_categoria">Gastos por categoría</string>
+    <string name="ingresos_por_categoria">Ingresos por categoría</string>
+    <string name="distribucion_gastos">Distribución del gasto</string>
+    <string name="sin_datos_periodo">No hay movimientos en este periodo.</string>
+    <string name="resumen_movimientos">Gastos: %1$d · Ingresos: %2$d</string>
+    <string name="leyenda_categoria">%1$s: %2$s (%3$.1f%%)</string>
 </resources>

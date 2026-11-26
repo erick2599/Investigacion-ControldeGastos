@@ -111,6 +111,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        binding.btnInformes.setOnClickListener {
+            startActivity(Intent(this, InformesActivity::class.java))
+        }
+
         binding.btnCerrarSesion.setOnClickListener { confirmarCierreSesion() }
     }
 

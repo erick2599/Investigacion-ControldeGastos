@@ -9,7 +9,10 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.controldegastos.data.FirebaseGastosRepository
 import com.example.controldegastos.data.GastosRepository
+import com.example.controldegastos.domain.AnalisisCalculator
 import com.example.controldegastos.domain.BalanceCalculator
+import com.example.controldegastos.domain.Periodo
+import com.example.controldegastos.domain.ResumenAnalisis
 import com.example.controldegastos.model.Gasto
 import com.example.controldegastos.model.Ingreso
 import kotlinx.coroutines.CancellationException
@@ -20,6 +23,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
@@ -36,6 +40,12 @@ data class GastosUiState(
     val disponibleCentavos: Long = 0L,
     val cargando: Boolean = false,
     val guardando: Boolean = false
+)
+
+/** Estado de la pantalla de informes. */
+data class InformesUiState(
+    val resumen: ResumenAnalisis? = null,
+    val cargando: Boolean = false
 )
 
 sealed interface UiEvent {
@@ -88,6 +98,28 @@ class GastosViewModel(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = GastosUiState(cargando = true)
+    )
+
+    private val _periodo = MutableStateFlow(Periodo.MES_ACTUAL)
+    val periodo: StateFlow<Periodo> = _periodo.asStateFlow()
+
+    /** Reutiliza los movimientos ya observados en [uiState], sin nuevas lecturas. */
+    val informesUiState: StateFlow<InformesUiState> = combine(
+        uiState,
+        _periodo
+    ) { estado, periodo ->
+        InformesUiState(
+            resumen = AnalisisCalculator.calcular(
+                estado.gastos,
+                estado.ingresos,
+                periodo
+            ),
+            cargando = estado.cargando
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = InformesUiState(cargando = true)
     )
 
     init {
@@ -167,6 +199,10 @@ class GastosViewModel(
 
     fun cambiarTipo(tipo: TipoMovimiento) {
         _tipoSeleccionado.value = tipo
+    }
+
+    fun cambiarPeriodo(periodo: Periodo) {
+        _periodo.value = periodo
     }
 
     private fun <T> Flow<List<T>>.conManejoDeError(): Flow<List<T>> = catch { error ->

@@ -21,11 +21,25 @@
             android:textColor="@color/texto_principal"
             android:textSize="22sp"
             android:textStyle="bold"
-            app:layout_constraintEnd_toStartOf="@id/btnCerrarSesion"
+            app:layout_constraintEnd_toStartOf="@id/btnInformes"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- 2. BOTÓN DE CERRAR SESIÓN -->
+    <!-- 2. BOTÓN DE INFORMES -->
+    <Button
+            android:id="@+id/btnInformes"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="4dp"
+            android:text="@string/informes"
+            android:textColor="@color/verde_primario"
+            android:textSize="12sp"
+            app:layout_constraintEnd_toStartOf="@id/btnCerrarSesion"
+            app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- 3. BOTÓN DE CERRAR SESIÓN -->
     <Button
             android:id="@+id/btnCerrarSesion"
             style="@style/Widget.Material3.Button.TextButton"
