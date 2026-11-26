@@ -44,10 +44,11 @@ También se ejecuta en el trabajo `firebase-rules` de GitHub Actions.
 
 > Si el proyecto sigue en **modo de prueba**, cualquier persona con la API key
 > podría leer o escribir datos. Desplegar las reglas es el paso más importante.
-> Estado actual: las reglas de Firestore están publicadas y una lectura sin
-> autenticación devuelve `403 PERMISSION_DENIED`. La versión 1.2 añade la
-> exigencia de correo verificado, así que hay que volver a desplegarlas. Las de
-> Storage quedan pendientes hasta activar el plan Blaze.
+> Estado actual: las reglas de Firestore y Storage están publicadas en
+> `controldegastosapp-3d716` desde el 26/11/2026, incluida la exigencia de
+> correo verificado. Una lectura sin autenticación devuelve
+> `403 PERMISSION_DENIED`. El uso de Storage puede seguir requiriendo el plan
+> Blaze según el estado del bucket, pero las reglas ya están desplegadas.
 
 ### 1.2. Storage requiere Blaze
 
