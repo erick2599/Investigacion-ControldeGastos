@@ -7,9 +7,11 @@ import android.os.Bundle
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -45,6 +47,7 @@ class InformesActivity : AppCompatActivity() {
 
         configurarPeriodo()
         binding.btnVolverInformes.setOnClickListener { finish() }
+        binding.btnEnviarReporte.setOnClickListener { enviarReporte() }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -116,6 +119,66 @@ class InformesActivity : AppCompatActivity() {
         renderizarGastos(resumen)
         renderizarIngresos(resumen)
     }
+
+    private fun enviarReporte() {
+        val resumen = viewModel.informesUiState.value.resumen
+        val correo = auth.currentUser?.email
+        if (resumen == null || resumen.sinDatos || correo == null) {
+            Toast.makeText(
+                this,
+                R.string.reporte_error,
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        val archivo = runCatching {
+            ReportePdf.generar(
+                context = this,
+                resumen = resumen,
+                colorDe = { categoria, esGasto -> colorDe(categoria, esGasto) },
+                textoPeriodo = textoPeriodo()
+            )
+        }.getOrNull()
+
+        if (archivo == null) {
+            Toast.makeText(
+                this,
+                R.string.reporte_error,
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        val uri = FileProvider.getUriForFile(
+            this,
+            "${packageName}.fileprovider",
+            archivo
+        )
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_EMAIL, arrayOf(correo))
+            putExtra(Intent.EXTRA_SUBJECT, getString(R.string.reporte_asunto, textoPeriodo()))
+            putExtra(Intent.EXTRA_TEXT, getString(
+                R.string.reporte_cuerpo,
+                textoPeriodo(),
+                Dinero.formatear(resumen.ingresosCentavos),
+                Dinero.formatear(resumen.gastosCentavos),
+                Dinero.formatear(resumen.balanceCentavos)
+            ))
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(intent, getString(R.string.elegir_app_correo)))
+    }
+
+    private fun textoPeriodo(): String = getString(
+        when (viewModel.periodo.value) {
+            Periodo.MES_ACTUAL -> R.string.periodo_mes
+            Periodo.ULTIMOS_3_MESES -> R.string.periodo_3_meses
+            Periodo.TODO -> R.string.periodo_todo
+        }
+    )
 
     private fun renderizarGastos(resumen: ResumenAnalisis) {
         binding.graficaDona.sectores = resumen.gastosPorCategoria.map {

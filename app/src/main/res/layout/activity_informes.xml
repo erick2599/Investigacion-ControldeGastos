@@ -353,5 +353,12 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <Button
+            android:id="@+id/btnEnviarReporte"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/enviar_por_correo"
+            android:textAllCaps="false" />
     </LinearLayout>
 </ScrollView>

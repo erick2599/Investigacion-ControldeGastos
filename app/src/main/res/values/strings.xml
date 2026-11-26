@@ -153,4 +153,11 @@
     <string name="sin_datos_periodo">No hay movimientos en este periodo.</string>
     <string name="resumen_movimientos">Gastos: %1$d · Ingresos: %2$d</string>
     <string name="leyenda_categoria">%1$s: %2$s (%3$.1f%%)</string>
+    <string name="enviar_por_correo">Enviar reporte por correo</string>
+    <string name="elegir_app_correo">Enviar reporte con</string>
+    <string name="reporte_titulo">Resumen de gastos e ingresos por categoría</string>
+    <string name="reporte_asunto">Reporte ControlDeGastos — %1$s</string>
+    <string name="reporte_cuerpo">Adjunto el informe de %1$s.\n\nIngresos: %2$s\nGastos: %3$s\nBalance: %4$s</string>
+    <string name="reporte_generado">Generado por ControlDeGastos el %1$s</string>
+    <string name="reporte_error">No se pudo generar el reporte. Intenta de nuevo.</string>
 </resources>
