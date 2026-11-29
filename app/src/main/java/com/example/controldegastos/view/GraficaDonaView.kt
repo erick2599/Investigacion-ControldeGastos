@@ -66,12 +66,22 @@ class GraficaDonaView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
 
-        val centroX = width / 2f
-        val centroY = height / 2f
-        val radio = (min(width, height) - paddingLeft - paddingRight) / 2f - dp(4)
+        val izquierda = paddingLeft
+        val derecha = width - paddingRight
+        val arriba = paddingTop
+        val abajo = height - paddingBottom
+        val diametro = min(derecha - izquierda, abajo - arriba)
+        if (diametro <= 0f) return
+
+        val centroX = (izquierda + derecha) / 2f
+        val centroY = (arriba + abajo) / 2f
+
+        // El trazo se dibuja centrado sobre la circunferencia: si el radio
+        // llegara hasta el borde, la mitad exterior del grosor se recortaría.
+        val grosor = diametro * 0.16f
+        val radio = (diametro - grosor) / 2f - dp(2)
         if (radio <= 0f) return
 
-        val grosor = radio * 0.30f
         caja.set(centroX - radio, centroY - radio, centroX + radio, centroY + radio)
 
         fondoPaint.strokeWidth = grosor

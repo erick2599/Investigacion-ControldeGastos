@@ -276,8 +276,8 @@
 
                     <com.example.controldegastos.view.GraficaDonaView
                         android:id="@+id/graficaDona"
-                        android:layout_width="180dp"
-                        android:layout_height="180dp" />
+                        android:layout_width="@dimen/tamano_dona"
+                        android:layout_height="@dimen/tamano_dona" />
 
                     <LinearLayout
                         android:id="@+id/contenedorLeyenda"

@@ -39,6 +39,22 @@ import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
 
+    companion object {
+        private const val KEY_DIALOGO_GASTO = "dialogo_gasto"
+        private const val KEY_DIALOGO_INGRESO = "dialogo_ingreso"
+        private const val KEY_ID = "id"
+        private const val KEY_TITULO = "titulo"
+        private const val KEY_CONCEPTO = "concepto"
+        private const val KEY_MONTO = "monto"
+        private const val KEY_CATEGORIA = "categoria"
+        private const val KEY_FECHA = "fecha"
+        private const val KEY_FECHA_MILLIS = "fecha_millis"
+        private const val KEY_RUTA_FOTO = "ruta_foto"
+        private const val KEY_RUTA_STORAGE = "ruta_storage"
+        private const val KEY_URI_RECIBO = "uri_recibo"
+        private const val KEY_TEXTO_RECIBO = "texto_recibo"
+    }
+
     private lateinit var binding: ActivityMainBinding
     private lateinit var movimientosAdapter: MovimientosAdapter
     private val auth = FirebaseAuth.getInstance()
@@ -46,6 +62,10 @@ class MainActivity : AppCompatActivity() {
 
     private var uriReciboSeleccionado: Uri? = null
     private var actualizarTextoRecibo: ((String) -> Unit)? = null
+    private var dialogoGastoBinding: DialogAgregarGastoBinding? = null
+    private var dialogoIngresoBinding: DialogAgregarIngresoBinding? = null
+    private var gastoEditando: Gasto? = null
+    private var ingresoEditando: Ingreso? = null
 
     private val seleccionarFotoGaleria = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -72,6 +92,7 @@ class MainActivity : AppCompatActivity() {
         configurarLista()
         configurarAcciones()
         observarEstado()
+        restaurarDialogos(savedInstanceState)
     }
 
     private fun configurarLista() {
@@ -270,9 +291,21 @@ class MainActivity : AppCompatActivity() {
         }, 150L)
     }
 
-    private fun mostrarDialogoAgregarGasto(gastoExistente: Gasto? = null) {
-        uriReciboSeleccionado = null
+    private fun mostrarDialogoAgregarGasto(
+        gastoExistente: Gasto? = null,
+        estadoGuardado: Bundle? = null
+    ) {
+        if (estadoGuardado == null) {
+            gastoEditando = gastoExistente
+            uriReciboSeleccionado = null
+        } else {
+            gastoEditando = estadoGuardado.gasto()
+            uriReciboSeleccionado = estadoGuardado.getString(KEY_URI_RECIBO)
+                ?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        }
+
         val dialogo = DialogAgregarGastoBinding.inflate(layoutInflater)
+        dialogoGastoBinding = dialogo
 
         val categorias = resources.getStringArray(R.array.categorias_gasto)
         dialogo.spCategoria.setAdapter(
@@ -281,7 +314,7 @@ class MainActivity : AppCompatActivity() {
 
         val alertDialog = MaterialAlertDialogBuilder(this)
             .setTitle(
-                if (gastoExistente == null) {
+                if (gastoEditando == null) {
                     R.string.titulo_dialogo_gasto
                 } else {
                     R.string.titulo_dialogo_editar_gasto
@@ -291,15 +324,30 @@ class MainActivity : AppCompatActivity() {
             .setCancelable(false)
             .create()
 
+        alertDialog.setOnDismissListener {
+            dialogoGastoBinding = null
+            gastoEditando = null
+            uriReciboSeleccionado = null
+            actualizarTextoRecibo = null
+        }
+
         dialogo.btnGuardar.setText(
-            if (gastoExistente == null) R.string.guardar else R.string.guardar_cambios
+            if (gastoEditando == null) R.string.guardar else R.string.guardar_cambios
         )
 
-        gastoExistente?.let { gasto ->
-            dialogo.etTitulo.setText(gasto.titulo)
-            dialogo.etMonto.setText(montoEditable(gasto.monto))
-            dialogo.spCategoria.setText(gasto.categoriaLaboral, false)
-            dialogo.txtReciboSeleccionado.text = if (!gasto.rutaFotoRecibo.isNullOrBlank()) {
+        if (estadoGuardado != null) {
+            dialogo.etTitulo.setText(estadoGuardado.getString(KEY_TITULO).orEmpty())
+            dialogo.etMonto.setText(estadoGuardado.getString(KEY_MONTO).orEmpty())
+            dialogo.spCategoria.setText(estadoGuardado.getString(KEY_CATEGORIA).orEmpty(), false)
+            dialogo.txtReciboSeleccionado.text =
+                estadoGuardado.getString(KEY_TEXTO_RECIBO).orEmpty()
+        } else {
+            gastoEditando?.let { gasto ->
+                dialogo.etTitulo.setText(gasto.titulo)
+                dialogo.etMonto.setText(montoEditable(gasto.monto))
+                dialogo.spCategoria.setText(gasto.categoriaLaboral, false)
+            }
+            dialogo.txtReciboSeleccionado.text = if (!gastoEditando?.rutaFotoRecibo.isNullOrBlank()) {
                 getString(R.string.recibo_actual)
             } else {
                 getString(R.string.sin_recibo)
@@ -347,17 +395,17 @@ class MainActivity : AppCompatActivity() {
             val monto = Validador.parsearMonto(montoTexto) ?: return@setOnClickListener
             val sello = Fechas.ahora()
             val gasto = Gasto(
-                id = gastoExistente?.id ?: UUID.randomUUID().toString(),
+                id = gastoEditando?.id ?: UUID.randomUUID().toString(),
                 titulo = titulo,
                 monto = monto,
                 categoriaLaboral = categoria,
-                fecha = gastoExistente?.fecha ?: sello.texto,
-                fechaMillis = gastoExistente?.fechaMillis ?: sello.millis,
-                rutaFotoRecibo = gastoExistente?.rutaFotoRecibo,
-                rutaReciboStorage = gastoExistente?.rutaReciboStorage
+                fecha = gastoEditando?.fecha ?: sello.texto,
+                fechaMillis = gastoEditando?.fechaMillis ?: sello.millis,
+                rutaFotoRecibo = gastoEditando?.rutaFotoRecibo,
+                rutaReciboStorage = gastoEditando?.rutaReciboStorage
             )
 
-            if (gastoExistente == null) {
+            if (gastoEditando == null) {
                 viewModel.agregarGasto(gasto, uriReciboSeleccionado)
             } else {
                 viewModel.actualizarGasto(gasto, uriReciboSeleccionado)
@@ -391,8 +439,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun mostrarDialogoAgregarIngreso(ingresoExistente: Ingreso? = null) {
+    private fun mostrarDialogoAgregarIngreso(
+        ingresoExistente: Ingreso? = null,
+        estadoGuardado: Bundle? = null
+    ) {
+        ingresoEditando = if (estadoGuardado == null) {
+            ingresoExistente
+        } else {
+            estadoGuardado.ingreso()
+        }
+
         val dialogo = DialogAgregarIngresoBinding.inflate(layoutInflater)
+        dialogoIngresoBinding = dialogo
 
         val categorias = resources.getStringArray(R.array.categorias_ingreso)
         dialogo.spCategoriaIngreso.setAdapter(
@@ -401,7 +459,7 @@ class MainActivity : AppCompatActivity() {
 
         val alertDialog = MaterialAlertDialogBuilder(this)
             .setTitle(
-                if (ingresoExistente == null) {
+                if (ingresoEditando == null) {
                     R.string.titulo_dialogo_ingreso
                 } else {
                     R.string.titulo_dialogo_editar_ingreso
@@ -411,14 +469,28 @@ class MainActivity : AppCompatActivity() {
             .setCancelable(false)
             .create()
 
+        alertDialog.setOnDismissListener {
+            dialogoIngresoBinding = null
+            ingresoEditando = null
+        }
+
         dialogo.btnGuardarIngreso.setText(
-            if (ingresoExistente == null) R.string.agregar else R.string.guardar_cambios
+            if (ingresoEditando == null) R.string.agregar else R.string.guardar_cambios
         )
 
-        ingresoExistente?.let { ingreso ->
-            dialogo.etConceptoIngreso.setText(ingreso.concepto)
-            dialogo.etMontoIngreso.setText(montoEditable(ingreso.monto))
-            dialogo.spCategoriaIngreso.setText(ingreso.categoria, false)
+        if (estadoGuardado != null) {
+            dialogo.etConceptoIngreso.setText(estadoGuardado.getString(KEY_CONCEPTO).orEmpty())
+            dialogo.etMontoIngreso.setText(estadoGuardado.getString(KEY_MONTO).orEmpty())
+            dialogo.spCategoriaIngreso.setText(
+                estadoGuardado.getString(KEY_CATEGORIA).orEmpty(),
+                false
+            )
+        } else {
+            ingresoEditando?.let { ingreso ->
+                dialogo.etConceptoIngreso.setText(ingreso.concepto)
+                dialogo.etMontoIngreso.setText(montoEditable(ingreso.monto))
+                dialogo.spCategoriaIngreso.setText(ingreso.categoria, false)
+            }
         }
 
         dialogo.etConceptoIngreso.doAfterTextChanged {
@@ -452,15 +524,15 @@ class MainActivity : AppCompatActivity() {
             val monto = Validador.parsearMonto(montoTexto) ?: return@setOnClickListener
             val sello = Fechas.ahora()
             val ingreso = Ingreso(
-                id = ingresoExistente?.id ?: UUID.randomUUID().toString(),
+                id = ingresoEditando?.id ?: UUID.randomUUID().toString(),
                 concepto = concepto,
                 monto = monto,
                 categoria = categoria,
-                fecha = ingresoExistente?.fecha ?: sello.texto,
-                fechaMillis = ingresoExistente?.fechaMillis ?: sello.millis
+                fecha = ingresoEditando?.fecha ?: sello.texto,
+                fechaMillis = ingresoEditando?.fechaMillis ?: sello.millis
             )
 
-            if (ingresoExistente == null) {
+            if (ingresoEditando == null) {
                 viewModel.agregarIngreso(ingreso)
             } else {
                 viewModel.actualizarIngreso(ingreso)
@@ -512,6 +584,91 @@ class MainActivity : AppCompatActivity() {
 
     private fun montoEditable(monto: Double): String =
         Dinero.deCentavos(Dinero.aCentavos(monto)).stripTrailingZeros().toPlainString()
+
+    /** Reabre el formulario que estaba visible antes de girar el celular. */
+    private fun restaurarDialogos(estado: Bundle?) {
+        estado?.getBundle(KEY_DIALOGO_GASTO)?.let { mostrarDialogoAgregarGasto(estadoGuardado = it) }
+        estado?.getBundle(KEY_DIALOGO_INGRESO)?.let {
+            mostrarDialogoAgregarIngreso(estadoGuardado = it)
+        }
+    }
+
+    /**
+     * Los diálogos no son parte de la jerarquía de la Activity, así que Android
+     * no guarda sus campos automáticamente. Se conservan aquí para que al girar
+     * no se pierda lo que el usuario ya escribió.
+     */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+
+        dialogoGastoBinding?.let { dialogo ->
+            val gasto = gastoEditando
+            outState.putBundle(
+                KEY_DIALOGO_GASTO,
+                Bundle().apply {
+                    putString(KEY_ID, gasto?.id)
+                    putString(KEY_TITULO, dialogo.etTitulo.text?.toString().orEmpty())
+                    putString(KEY_MONTO, dialogo.etMonto.text?.toString().orEmpty())
+                    putString(KEY_CATEGORIA, dialogo.spCategoria.text?.toString().orEmpty())
+                    putString(KEY_FECHA, gasto?.fecha)
+                    putLong(KEY_FECHA_MILLIS, gasto?.fechaMillis ?: 0L)
+                    putString(KEY_RUTA_FOTO, gasto?.rutaFotoRecibo)
+                    putString(KEY_RUTA_STORAGE, gasto?.rutaReciboStorage)
+                    putString(KEY_URI_RECIBO, uriReciboSeleccionado?.toString())
+                    putString(
+                        KEY_TEXTO_RECIBO,
+                        dialogo.txtReciboSeleccionado.text?.toString().orEmpty()
+                    )
+                }
+            )
+        }
+
+        dialogoIngresoBinding?.let { dialogo ->
+            val ingreso = ingresoEditando
+            outState.putBundle(
+                KEY_DIALOGO_INGRESO,
+                Bundle().apply {
+                    putString(KEY_ID, ingreso?.id)
+                    putString(KEY_CONCEPTO, dialogo.etConceptoIngreso.text?.toString().orEmpty())
+                    putString(KEY_MONTO, dialogo.etMontoIngreso.text?.toString().orEmpty())
+                    putString(
+                        KEY_CATEGORIA,
+                        dialogo.spCategoriaIngreso.text?.toString().orEmpty()
+                    )
+                    putString(KEY_FECHA, ingreso?.fecha)
+                    putLong(KEY_FECHA_MILLIS, ingreso?.fechaMillis ?: 0L)
+                }
+            )
+        }
+    }
+
+    private fun Bundle.gasto(): Gasto? {
+        val id = getString(KEY_ID).orEmpty()
+        if (id.isBlank()) return null
+        return Gasto(
+            id = id,
+            titulo = getString(KEY_TITULO).orEmpty(),
+            monto = getString(KEY_MONTO)?.toDoubleOrNull() ?: 0.0,
+            categoriaLaboral = getString(KEY_CATEGORIA).orEmpty(),
+            fecha = getString(KEY_FECHA).orEmpty(),
+            fechaMillis = getLong(KEY_FECHA_MILLIS, 0L),
+            rutaFotoRecibo = getString(KEY_RUTA_FOTO),
+            rutaReciboStorage = getString(KEY_RUTA_STORAGE)
+        )
+    }
+
+    private fun Bundle.ingreso(): Ingreso? {
+        val id = getString(KEY_ID).orEmpty()
+        if (id.isBlank()) return null
+        return Ingreso(
+            id = id,
+            concepto = getString(KEY_CONCEPTO).orEmpty(),
+            monto = getString(KEY_MONTO)?.toDoubleOrNull() ?: 0.0,
+            categoria = getString(KEY_CATEGORIA).orEmpty(),
+            fecha = getString(KEY_FECHA).orEmpty(),
+            fechaMillis = getLong(KEY_FECHA_MILLIS, 0L)
+        )
+    }
 
     override fun onDestroy() {
         actualizarTextoRecibo = null
