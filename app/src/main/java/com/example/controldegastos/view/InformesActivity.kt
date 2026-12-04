@@ -18,6 +18,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.controldegastos.R
 import com.example.controldegastos.databinding.ActivityInformesBinding
+import com.example.controldegastos.domain.Balance
 import com.example.controldegastos.domain.Dinero
 import com.example.controldegastos.domain.Periodo
 import com.example.controldegastos.domain.ResumenAnalisis
@@ -25,6 +26,7 @@ import com.example.controldegastos.domain.ResumenCategoria
 import com.example.controldegastos.viewModel.GastosViewModel
 import com.example.controldegastos.viewModel.InformesUiState
 import com.google.firebase.auth.FirebaseAuth
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 class InformesActivity : AppCompatActivity() {
@@ -44,6 +46,7 @@ class InformesActivity : AppCompatActivity() {
 
         binding = ActivityInformesBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        aplicarInsetsSeguros(binding.root)
 
         configurarPeriodo()
         binding.btnVolverInformes.setOnClickListener { finish() }
@@ -92,6 +95,10 @@ class InformesActivity : AppCompatActivity() {
         ).forEach { it.isVisible = listo && !sinDatos }
         binding.txtSinDatosInformes.isVisible = sinDatos
 
+        val presupuesto = estado.presupuesto
+        binding.cardPresupuestoInforme.isVisible = listo && presupuesto != null
+        if (listo && presupuesto != null) renderizarPresupuesto(presupuesto)
+
         if (!listo || resumen == null || sinDatos) return
 
         binding.txtIngresos.text = Dinero.formatear(resumen.ingresosCentavos)
@@ -120,8 +127,61 @@ class InformesActivity : AppCompatActivity() {
         renderizarIngresos(resumen)
     }
 
+    private fun renderizarPresupuesto(presupuesto: Balance) {
+        if (presupuesto.sinPresupuesto) {
+            binding.txtPresupuestoInforme.text = getString(R.string.sin_presupuesto)
+            binding.txtUsoPresupuestoInforme.text = getString(R.string.presupuesto_no_definido)
+            binding.txtUsoPresupuestoInforme.setTextColor(
+                ContextCompat.getColor(this, R.color.texto_secundario)
+            )
+            binding.progressPresupuestoInforme.progress = 0
+            binding.progressPresupuestoInforme.setIndicatorColor(
+                ContextCompat.getColor(this, R.color.borde)
+            )
+            binding.txtDetallePresupuestoInforme.isVisible = false
+            return
+        }
+
+        val uso = presupuesto.porcentajeUso
+        val esLimite = uso > 100.0
+        binding.txtPresupuestoInforme.text = Dinero.formatear(presupuesto.presupuestoCentavos)
+        binding.txtUsoPresupuestoInforme.text = getString(
+            R.string.presupuesto_uso,
+            getString(R.string.porcentaje_formato, uso),
+            getString(R.string.porcentaje_formato, presupuesto.adherencia)
+        )
+        binding.progressPresupuestoInforme.progress = uso.coerceIn(0.0, 100.0).roundToInt()
+        val color = when {
+            esLimite -> R.color.rojo_gasto
+            uso >= 80.0 -> R.color.naranja_aviso
+            else -> R.color.verde_primario
+        }
+        binding.progressPresupuestoInforme.setIndicatorColor(ContextCompat.getColor(this, color))
+        binding.txtUsoPresupuestoInforme.setTextColor(ContextCompat.getColor(this, color))
+
+        binding.txtDetallePresupuestoInforme.isVisible = true
+        binding.txtDetallePresupuestoInforme.text = if (esLimite) {
+            getString(
+                R.string.presupuesto_excedido_detalle,
+                Dinero.formatear(presupuesto.totalGastadoCentavos),
+                Dinero.formatear((-presupuesto.disponibleCentavos).coerceAtLeast(0L))
+            )
+        } else {
+            getString(
+                R.string.presupuesto_detalle,
+                Dinero.formatear(presupuesto.totalGastadoCentavos),
+                Dinero.formatear(presupuesto.disponibleCentavos)
+            )
+        }
+    }
+
     private fun enviarReporte() {
         val resumen = viewModel.informesUiState.value.resumen
+        val presupuesto = if (viewModel.periodo.value == Periodo.MES_ACTUAL) {
+            viewModel.informesUiState.value.presupuesto
+        } else {
+            null
+        }
         val correo = auth.currentUser?.email
         if (resumen == null || resumen.sinDatos || correo == null) {
             Toast.makeText(
@@ -137,7 +197,8 @@ class InformesActivity : AppCompatActivity() {
                 context = this,
                 resumen = resumen,
                 colorDe = { categoria, esGasto -> colorDe(categoria, esGasto) },
-                textoPeriodo = textoPeriodo()
+                textoPeriodo = textoPeriodo(),
+                presupuesto = presupuesto
             )
         }.getOrNull()
 
@@ -155,17 +216,31 @@ class InformesActivity : AppCompatActivity() {
             "${packageName}.fileprovider",
             archivo
         )
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "application/pdf"
-            putExtra(Intent.EXTRA_EMAIL, arrayOf(correo))
-            putExtra(Intent.EXTRA_SUBJECT, getString(R.string.reporte_asunto, textoPeriodo()))
-            putExtra(Intent.EXTRA_TEXT, getString(
+        val cuerpo = if (presupuesto != null && !presupuesto.sinPresupuesto) {
+            getString(
+                R.string.reporte_cuerpo_presupuesto,
+                textoPeriodo(),
+                Dinero.formatear(resumen.ingresosCentavos),
+                Dinero.formatear(resumen.gastosCentavos),
+                Dinero.formatear(resumen.balanceCentavos),
+                Dinero.formatear(presupuesto.presupuestoCentavos),
+                getString(R.string.porcentaje_formato, presupuesto.porcentajeUso),
+                getString(R.string.porcentaje_formato, presupuesto.adherencia)
+            )
+        } else {
+            getString(
                 R.string.reporte_cuerpo,
                 textoPeriodo(),
                 Dinero.formatear(resumen.ingresosCentavos),
                 Dinero.formatear(resumen.gastosCentavos),
                 Dinero.formatear(resumen.balanceCentavos)
-            ))
+            )
+        }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_EMAIL, arrayOf(correo))
+            putExtra(Intent.EXTRA_SUBJECT, getString(R.string.reporte_asunto, textoPeriodo()))
+            putExtra(Intent.EXTRA_TEXT, cuerpo)
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }

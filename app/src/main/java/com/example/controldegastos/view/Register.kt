@@ -27,6 +27,7 @@ class Register : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityRegisterBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        aplicarInsetsSeguros(binding.root)
 
         binding.etNombre.doAfterTextChanged { binding.tilNombre.error = null }
         binding.etApellido.doAfterTextChanged { binding.tilApellido.error = null }

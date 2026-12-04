@@ -85,28 +85,6 @@
                     android:orientation="vertical"
                     android:padding="20dp">
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/dinero_disponible"
-                        android:textColor="@color/texto_secundario"
-                        android:textSize="14sp" />
-
-                    <TextView
-                        android:id="@+id/txtDineroDisponible"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:textColor="@color/verde_primario"
-                        android:textSize="32sp"
-                        android:textStyle="bold" />
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginVertical="16dp"
-                        android:background="@color/borde" />
-
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -122,7 +100,76 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="@string/presupuesto"
+                                android:text="@string/disponible_este_mes"
+                                android:textColor="@color/texto_secundario"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:id="@+id/txtDineroDisponible"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:maxLines="1"
+                                android:textColor="@color/verde_primario"
+                                android:textSize="28sp"
+                                android:textStyle="bold"
+                                app:autoSizeMaxTextSize="28sp"
+                                app:autoSizeMinTextSize="14sp"
+                                app:autoSizeTextType="uniform" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="16dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/balance_historico"
+                                android:textColor="@color/texto_secundario"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:id="@+id/txtBalanceHistorico"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:maxLines="1"
+                                android:textColor="@color/verde_primario"
+                                android:textSize="28sp"
+                                android:textStyle="bold"
+                                app:autoSizeMaxTextSize="28sp"
+                                app:autoSizeMinTextSize="14sp"
+                                app:autoSizeTextType="uniform" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="16dp"
+                        android:background="@color/borde" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:baselineAligned="false"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/presupuesto_mensual"
                                 android:textColor="@color/texto_secundario"
                                 android:textSize="12sp" />
 
@@ -132,7 +179,8 @@
                                 android:layout_height="wrap_content"
                                 android:textColor="@color/texto_principal"
                                 android:textSize="16sp"
-                                android:textStyle="bold" />
+                                android:textStyle="bold"
+                                tools:text="$800.00" />
                         </LinearLayout>
 
                         <LinearLayout
@@ -144,7 +192,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="@string/total_gastado"
+                                android:text="@string/gastado_este_mes"
                                 android:textColor="@color/texto_secundario"
                                 android:textSize="12sp" />
 
@@ -154,9 +202,42 @@
                                 android:layout_height="wrap_content"
                                 android:textColor="@color/rojo_gasto"
                                 android:textSize="16sp"
-                                android:textStyle="bold" />
+                                android:textStyle="bold"
+                                tools:text="$320.00" />
                         </LinearLayout>
+
+                        <Button
+                            android:id="@+id/btnPresupuesto"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minWidth="0dp"
+                            android:paddingHorizontal="8dp"
+                            android:text="@string/definir_presupuesto"
+                            android:textColor="@color/verde_primario"
+                            android:textSize="12sp" />
                     </LinearLayout>
+
+                    <com.google.android.material.progressindicator.LinearProgressIndicator
+                        android:id="@+id/progressPresupuesto"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:max="100"
+                        android:progress="0"
+                        app:indicatorColor="@color/verde_primario"
+                        app:trackColor="@color/borde"
+                        app:trackCornerRadius="4dp"
+                        app:trackThickness="8dp" />
+
+                    <TextView
+                        android:id="@+id/txtEstadoPresupuesto"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:textColor="@color/texto_secundario"
+                        android:textSize="12sp"
+                        tools:text="Uso 40.0% · Adherencia 100.0%" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

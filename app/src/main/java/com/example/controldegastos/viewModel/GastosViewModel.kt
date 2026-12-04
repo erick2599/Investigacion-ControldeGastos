@@ -10,11 +10,13 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.controldegastos.data.FirebaseGastosRepository
 import com.example.controldegastos.data.GastosRepository
 import com.example.controldegastos.domain.AnalisisCalculator
+import com.example.controldegastos.domain.Balance
 import com.example.controldegastos.domain.BalanceCalculator
 import com.example.controldegastos.domain.Periodo
 import com.example.controldegastos.domain.ResumenAnalisis
 import com.example.controldegastos.model.Gasto
 import com.example.controldegastos.model.Ingreso
+import com.example.controldegastos.model.PresupuestoConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -32,12 +34,18 @@ import kotlinx.coroutines.launch
 enum class TipoMovimiento { GASTO, INGRESO }
 
 data class GastosUiState(
+    val presupuestoConfig: PresupuestoConfig = PresupuestoConfig(),
     val presupuestoCentavos: Long = 0L,
     val gastos: List<Gasto> = emptyList(),
     val ingresos: List<Ingreso> = emptyList(),
     val tipoSeleccionado: TipoMovimiento = TipoMovimiento.GASTO,
     val totalGastadoCentavos: Long = 0L,
     val disponibleCentavos: Long = 0L,
+    val totalIngresosFijosCentavos: Long = 0L,
+    val promedioGastosCentavos: Long = 0L,
+    val porcentajeUso: Double = 0.0,
+    val adherencia: Double = 100.0,
+    val sinPresupuesto: Boolean = true,
     val cargando: Boolean = false,
     val guardando: Boolean = false
 )
@@ -45,6 +53,7 @@ data class GastosUiState(
 /** Estado de la pantalla de informes. */
 data class InformesUiState(
     val resumen: ResumenAnalisis? = null,
+    val presupuesto: Balance? = null,
     val cargando: Boolean = false
 )
 
@@ -55,13 +64,18 @@ sealed interface UiEvent {
     data object IngresoActualizado : UiEvent
     data object GastoEliminado : UiEvent
     data object IngresoEliminado : UiEvent
+    data object PresupuestoGuardado : UiEvent
     data object ErrorGuardarGasto : UiEvent
     data object ErrorGuardarIngreso : UiEvent
     data object ErrorActualizarGasto : UiEvent
     data object ErrorActualizarIngreso : UiEvent
     data object ErrorEliminarGasto : UiEvent
     data object ErrorEliminarIngreso : UiEvent
+    data object ErrorGuardarPresupuesto : UiEvent
     data object ErrorCargarDatos : UiEvent
+
+    /** Se emite al guardar un gasto que cruza el aviso o el límite. */
+    data class PresupuestoAlerta(val porcentajeUso: Double, val umbral: Int) : UiEvent
 }
 
 class GastosViewModel(
@@ -80,17 +94,24 @@ class GastosViewModel(
     val uiState: StateFlow<GastosUiState> = combine(
         repositorio.observarGastos().conManejoDeError(),
         repositorio.observarIngresos().conManejoDeError(),
+        repositorio.observarPresupuesto().conManejoDeErrorPresupuesto(),
         _guardando,
         _tipoSeleccionado
-    ) { gastos, ingresos, guardando, tipoSeleccionado ->
-        val balance = BalanceCalculator.calcular(gastos, ingresos)
+    ) { gastos, ingresos, presupuesto, guardando, tipoSeleccionado ->
+        val balance = BalanceCalculator.calcular(gastos, ingresos, presupuesto)
         GastosUiState(
+            presupuestoConfig = presupuesto,
             presupuestoCentavos = balance.presupuestoCentavos,
             gastos = gastos,
             ingresos = ingresos,
             tipoSeleccionado = tipoSeleccionado,
             totalGastadoCentavos = balance.totalGastadoCentavos,
             disponibleCentavos = balance.disponibleCentavos,
+            totalIngresosFijosCentavos = balance.totalIngresosFijosCentavos,
+            promedioGastosCentavos = balance.promedioGastosCentavos,
+            porcentajeUso = balance.porcentajeUso,
+            adherencia = balance.adherencia,
+            sinPresupuesto = balance.sinPresupuesto,
             cargando = false,
             guardando = guardando
         )
@@ -108,12 +129,24 @@ class GastosViewModel(
         uiState,
         _periodo
     ) { estado, periodo ->
+        val ahora = System.currentTimeMillis()
         InformesUiState(
             resumen = AnalisisCalculator.calcular(
                 estado.gastos,
                 estado.ingresos,
-                periodo
+                periodo,
+                ahora
             ),
+            presupuesto = if (periodo == Periodo.MES_ACTUAL) {
+                BalanceCalculator.calcular(
+                    estado.gastos,
+                    estado.ingresos,
+                    estado.presupuestoConfig,
+                    ahora
+                )
+            } else {
+                null
+            },
             cargando = estado.cargando
         )
     }.stateIn(
@@ -127,6 +160,12 @@ class GastosViewModel(
             repositorio.migrarDatosLegacy().onFailure {
                 Log.w(TAG, "No se pudo migrar la ruta antigua por email", it)
             }
+            repositorio.sincronizarIngresosFijos().onFailure {
+                Log.w(TAG, "No se pudieron generar los ingresos fijos del mes", it)
+            }
+            repositorio.sincronizarGastosFijos().onFailure {
+                Log.w(TAG, "No se pudieron generar los gastos fijos del mes", it)
+            }
             _nombreUsuario.value = repositorio.obtenerNombreUsuario()
         }
     }
@@ -136,7 +175,13 @@ class GastosViewModel(
         viewModelScope.launch {
             _guardando.value = true
             repositorio.agregarGasto(gasto, reciboUri)
-                .onSuccess { _eventos.emit(UiEvent.GastoGuardado) }
+                .onSuccess {
+                    _eventos.emit(UiEvent.GastoGuardado)
+                    emitirAlertaPresupuesto(gasto)
+                    repositorio.sincronizarGastosFijos().onFailure {
+                        Log.w(TAG, "No se pudieron generar los gastos fijos tras guardar", it)
+                    }
+                }
                 .onFailure { _eventos.emit(UiEvent.ErrorGuardarGasto) }
             _guardando.value = false
         }
@@ -147,7 +192,13 @@ class GastosViewModel(
         viewModelScope.launch {
             _guardando.value = true
             repositorio.actualizarGasto(gasto, reciboUri)
-                .onSuccess { _eventos.emit(UiEvent.GastoActualizado) }
+                .onSuccess {
+                    _eventos.emit(UiEvent.GastoActualizado)
+                    emitirAlertaPresupuesto(gasto)
+                    repositorio.sincronizarGastosFijos().onFailure {
+                        Log.w(TAG, "No se pudieron generar los gastos fijos tras actualizar", it)
+                    }
+                }
                 .onFailure { _eventos.emit(UiEvent.ErrorActualizarGasto) }
             _guardando.value = false
         }
@@ -158,7 +209,12 @@ class GastosViewModel(
         viewModelScope.launch {
             _guardando.value = true
             repositorio.agregarIngreso(ingreso)
-                .onSuccess { _eventos.emit(UiEvent.IngresoGuardado) }
+                .onSuccess {
+                    _eventos.emit(UiEvent.IngresoGuardado)
+                    repositorio.sincronizarIngresosFijos().onFailure {
+                        Log.w(TAG, "No se pudieron generar los ingresos fijos tras guardar", it)
+                    }
+                }
                 .onFailure { _eventos.emit(UiEvent.ErrorGuardarIngreso) }
             _guardando.value = false
         }
@@ -169,7 +225,12 @@ class GastosViewModel(
         viewModelScope.launch {
             _guardando.value = true
             repositorio.actualizarIngreso(ingreso)
-                .onSuccess { _eventos.emit(UiEvent.IngresoActualizado) }
+                .onSuccess {
+                    _eventos.emit(UiEvent.IngresoActualizado)
+                    repositorio.sincronizarIngresosFijos().onFailure {
+                        Log.w(TAG, "No se pudieron generar los ingresos fijos tras actualizar", it)
+                    }
+                }
                 .onFailure { _eventos.emit(UiEvent.ErrorActualizarIngreso) }
             _guardando.value = false
         }
@@ -197,6 +258,17 @@ class GastosViewModel(
         }
     }
 
+    fun guardarPresupuesto(config: PresupuestoConfig) {
+        if (_guardando.value) return
+        viewModelScope.launch {
+            _guardando.value = true
+            repositorio.guardarPresupuesto(config)
+                .onSuccess { _eventos.emit(UiEvent.PresupuestoGuardado) }
+                .onFailure { _eventos.emit(UiEvent.ErrorGuardarPresupuesto) }
+            _guardando.value = false
+        }
+    }
+
     fun cambiarTipo(tipo: TipoMovimiento) {
         _tipoSeleccionado.value = tipo
     }
@@ -205,12 +277,37 @@ class GastosViewModel(
         _periodo.value = periodo
     }
 
+    /**
+     * Calcula el estado con el gasto recién guardado (la instantánea de
+     * Firestore puede tardar un instante) y emite la alerta si corresponde.
+     */
+    private suspend fun emitirAlertaPresupuesto(gasto: Gasto) {
+        val estado = uiState.value
+        val gastos = estado.gastos.filterNot { it.id == gasto.id } + gasto
+        val balance = BalanceCalculator.calcular(
+            gastos,
+            estado.ingresos,
+            estado.presupuestoConfig,
+            System.currentTimeMillis()
+        )
+        val umbral = BalanceCalculator.umbralAlcanzado(balance, estado.presupuestoConfig)
+            ?: return
+        _eventos.emit(UiEvent.PresupuestoAlerta(balance.porcentajeUso, umbral))
+    }
+
     private fun <T> Flow<List<T>>.conManejoDeError(): Flow<List<T>> = catch { error ->
         if (error is CancellationException) throw error
         Log.e(TAG, "No se pudieron cargar los datos", error)
         _eventos.tryEmit(UiEvent.ErrorCargarDatos)
         emit(emptyList())
     }
+
+    private fun Flow<PresupuestoConfig>.conManejoDeErrorPresupuesto(): Flow<PresupuestoConfig> =
+        catch { error ->
+            if (error is CancellationException) throw error
+            Log.e(TAG, "No se pudo cargar el presupuesto", error)
+            emit(PresupuestoConfig())
+        }
 
     companion object {
         private const val TAG = "GastosViewModel"

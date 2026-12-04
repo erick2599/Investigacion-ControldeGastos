@@ -3,8 +3,10 @@ package com.example.controldegastos.data
 import android.net.Uri
 import android.util.Log
 import com.example.controldegastos.domain.Fechas
+import com.example.controldegastos.domain.Recurrencia
 import com.example.controldegastos.model.Gasto
 import com.example.controldegastos.model.Ingreso
+import com.example.controldegastos.model.PresupuestoConfig
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
@@ -54,6 +56,30 @@ class FirebaseGastosRepository(
             ingresos.sortedByDescending { Fechas.fechaOrdenable(it.fechaMillis, it.fecha) }
         }
 
+    override fun observarPresupuesto(): Flow<PresupuestoConfig> = callbackFlow {
+        val usuario = usuarioRef()
+        if (usuario == null) {
+            trySend(PresupuestoConfig())
+            awaitClose { }
+            return@callbackFlow
+        }
+
+        val registro = usuario.collection("configuracion")
+            .document("presupuesto")
+            .addSnapshotListener { documento, error ->
+                if (error != null) {
+                    close(error)
+                    return@addSnapshotListener
+                }
+                val config = documento
+                    ?.takeIf { it.exists() }
+                    ?.toObject(PresupuestoConfig::class.java)
+                    ?: PresupuestoConfig()
+                trySend(config)
+            }
+        awaitClose { registro.remove() }
+    }
+
     override suspend fun obtenerNombreUsuario(): String? = resultado {
         val referencia = usuarioRef() ?: return@resultado auth.currentUser?.displayName
         val documento = referencia.get().await()
@@ -97,6 +123,127 @@ class FirebaseGastosRepository(
             .await()
     }
 
+    override suspend fun guardarPresupuesto(config: PresupuestoConfig): Result<Unit> = resultado {
+        val usuario = usuarioRef() ?: error("No hay una sesión activa")
+        usuario.collection("configuracion")
+            .document("presupuesto")
+            .set(config)
+            .await()
+    }
+
+    /**
+     * Genera una copia de cada ingreso fijo recurrente para los meses que falten
+     * desde su creación hasta el mes actual. El cursor `ultimoMesGenerado` evita
+     * duplicados y que reaparezca un mes que el usuario borró a propósito.
+     */
+    override suspend fun sincronizarIngresosFijos(): Result<Unit> = resultado {
+        val usuario = usuarioRef() ?: return@resultado
+        val coleccion = usuario.collection("ingresos")
+        val documentos = coleccion.get().await().documents
+        val ingresos = documentos.mapNotNull { documento ->
+            documento.toObject(Ingreso::class.java)?.copy(id = documento.id)
+        }
+        val idsExistentes = ingresos.map { it.id }.toSet()
+        val mesActual = Recurrencia.mesDe(System.currentTimeMillis())
+        val lote = db.batch()
+        var hayCambios = false
+
+        ingresos.filter { it.esPlantillaRecurrente }.forEach { plantilla ->
+            val fechaPlantilla = Fechas.fechaOrdenable(plantilla.fechaMillis, plantilla.fecha)
+            if (fechaPlantilla <= 0L) return@forEach
+
+            val mesInicio = Recurrencia.mesDe(fechaPlantilla)
+            val desde = Recurrencia.parsearClave(plantilla.ultimoMesGenerado)
+                ?.takeIf { it >= mesInicio }
+                ?: mesInicio
+            if (desde >= mesActual) return@forEach
+
+            Recurrencia.mesesDespuesDe(desde, mesActual).forEach { mes ->
+                val id = "fijo-${plantilla.id}-${mes.clave}"
+                if (id !in idsExistentes) {
+                    val millis = Recurrencia.fechaEnMes(mes, fechaPlantilla)
+                    val copia = plantilla.copy(
+                        id = id,
+                        fecha = Fechas.formatear(millis),
+                        fechaMillis = millis,
+                        recurrente = false,
+                        origenFijoId = plantilla.id,
+                        ultimoMesGenerado = null
+                    )
+                    lote.set(coleccion.document(id), copia)
+                    hayCambios = true
+                }
+            }
+
+            lote.set(
+                coleccion.document(plantilla.id),
+                mapOf("ultimoMesGenerado" to mesActual.clave),
+                SetOptions.merge()
+            )
+            hayCambios = true
+        }
+
+        if (hayCambios) lote.commit().await()
+    }
+
+    /**
+     * Genera una copia de cada gasto fijo recurrente para los meses que falten
+     * desde su creación hasta el mes actual. El cursor `ultimoMesGenerado`
+     * evita duplicados y que reaparezca un mes que el usuario borró a
+     * propósito. Las copias no heredan el recibo: cada mes puede tener el suyo.
+     */
+    override suspend fun sincronizarGastosFijos(): Result<Unit> = resultado {
+        val usuario = usuarioRef() ?: return@resultado
+        val coleccion = usuario.collection("gastos")
+        val documentos = coleccion.get().await().documents
+        val gastos = documentos.mapNotNull { documento ->
+            documento.toObject(Gasto::class.java)?.copy(id = documento.id)
+        }
+        val idsExistentes = gastos.map { it.id }.toSet()
+        val mesActual = Recurrencia.mesDe(System.currentTimeMillis())
+        val lote = db.batch()
+        var hayCambios = false
+
+        gastos.filter { it.esPlantillaRecurrente }.forEach { plantilla ->
+            val fechaPlantilla = Fechas.fechaOrdenable(plantilla.fechaMillis, plantilla.fecha)
+            if (fechaPlantilla <= 0L) return@forEach
+
+            val mesInicio = Recurrencia.mesDe(fechaPlantilla)
+            val desde = Recurrencia.parsearClave(plantilla.ultimoMesGenerado)
+                ?.takeIf { it >= mesInicio }
+                ?: mesInicio
+            if (desde >= mesActual) return@forEach
+
+            Recurrencia.mesesDespuesDe(desde, mesActual).forEach { mes ->
+                val id = "gasto-fijo-${plantilla.id}-${mes.clave}"
+                if (id !in idsExistentes) {
+                    val millis = Recurrencia.fechaEnMes(mes, fechaPlantilla)
+                    val copia = plantilla.copy(
+                        id = id,
+                        fecha = Fechas.formatear(millis),
+                        fechaMillis = millis,
+                        recurrente = false,
+                        origenFijoId = plantilla.id,
+                        ultimoMesGenerado = null,
+                        rutaFotoRecibo = null,
+                        rutaReciboStorage = null
+                    )
+                    lote.set(coleccion.document(id), copia)
+                    hayCambios = true
+                }
+            }
+
+            lote.set(
+                coleccion.document(plantilla.id),
+                mapOf("ultimoMesGenerado" to mesActual.clave),
+                SetOptions.merge()
+            )
+            hayCambios = true
+        }
+
+        if (hayCambios) lote.commit().await()
+    }
+
     /**
      * Crea o actualiza un gasto. Si se adjunta un recibo nuevo se sube con un
      * nombre único; si la escritura falla se borra el archivo recién subido y el
@@ -124,16 +271,44 @@ class FirebaseGastosRepository(
                 )
             }
 
-            usuario.collection("gastos")
-                .document(gasto.id)
-                .set(gastoFinal)
-                .await()
+            // Al crear una plantilla fija, el mes de inicio es su primer registro.
+            // El cursor evita que la sincronización genere una copia duplicada.
+            val normalizado = if (
+                gastoFinal.esPlantillaRecurrente && gastoFinal.ultimoMesGenerado == null
+            ) {
+                val fecha = Fechas.fechaOrdenable(gastoFinal.fechaMillis, gastoFinal.fecha)
+                    .takeIf { it > 0L } ?: System.currentTimeMillis()
+                gastoFinal.copy(ultimoMesGenerado = Recurrencia.claveMes(fecha))
+            } else {
+                gastoFinal
+            }
+
+            val coleccion = usuario.collection("gastos")
+            coleccion.document(normalizado.id).set(normalizado).await()
+
+            // Si se edita la plantilla, el mes en curso refleja los nuevos datos
+            // sin tocar los meses ya cerrados ni reutilizar el recibo de otro mes.
+            if (normalizado.esPlantillaRecurrente) {
+                val idCopia = "gasto-fijo-${normalizado.id}-" +
+                    Recurrencia.claveMes(System.currentTimeMillis())
+                val copia = coleccion.document(idCopia)
+                if (copia.get().await().exists()) {
+                    copia.set(
+                        mapOf(
+                            "titulo" to normalizado.titulo,
+                            "monto" to normalizado.monto,
+                            "categoriaLaboral" to normalizado.categoriaLaboral
+                        ),
+                        SetOptions.merge()
+                    ).await()
+                }
+            }
 
             val rutaAnterior = gasto.rutaReciboStorage
-            if (rutaAnterior != null && rutaAnterior != gastoFinal.rutaReciboStorage) {
+            if (rutaAnterior != null && rutaAnterior != normalizado.rutaReciboStorage) {
                 runCatching { storage.reference.child(rutaAnterior).delete().await() }
             }
-            return gastoFinal
+            return normalizado
         } catch (e: Exception) {
             // Si la escritura falla después de subir la foto, no dejamos huérfanos.
             reciboSubido?.let { ruta ->
@@ -145,10 +320,37 @@ class FirebaseGastosRepository(
 
     private suspend fun guardarIngreso(ingreso: Ingreso) {
         val usuario = usuarioRef() ?: error("No hay una sesión activa")
-        usuario.collection("ingresos")
-            .document(ingreso.id)
-            .set(ingreso)
-            .await()
+        val ahora = System.currentTimeMillis()
+
+        // Al crear una plantilla fija, el mes de inicio es su primer registro.
+        // El cursor evita que la sincronización genere una copia duplicada.
+        val normalizado = if (ingreso.esPlantillaRecurrente && ingreso.ultimoMesGenerado == null) {
+            val fecha = Fechas.fechaOrdenable(ingreso.fechaMillis, ingreso.fecha)
+                .takeIf { it > 0L } ?: ahora
+            ingreso.copy(ultimoMesGenerado = Recurrencia.claveMes(fecha))
+        } else {
+            ingreso
+        }
+
+        val coleccion = usuario.collection("ingresos")
+        coleccion.document(normalizado.id).set(normalizado).await()
+
+        // Si se edita la plantilla, el mes en curso debe reflejar el nuevo monto
+        // sin tocar los meses ya cerrados.
+        if (normalizado.esPlantillaRecurrente) {
+            val idCopia = "fijo-${normalizado.id}-${Recurrencia.claveMes(ahora)}"
+            val copia = coleccion.document(idCopia)
+            if (copia.get().await().exists()) {
+                copia.set(
+                    mapOf(
+                        "concepto" to normalizado.concepto,
+                        "monto" to normalizado.monto,
+                        "categoria" to normalizado.categoria
+                    ),
+                    SetOptions.merge()
+                ).await()
+            }
+        }
     }
 
     /**

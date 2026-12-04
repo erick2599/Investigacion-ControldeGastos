@@ -41,6 +41,14 @@ const ingresoValido = (extra = {}) => ({
   ...extra,
 });
 
+const presupuestoValido = (extra = {}) => ({
+  modo: "MANUAL",
+  montoManualCentavos: 50000,
+  avisoPorcentaje: 80,
+  limitePorcentaje: 100,
+  ...extra,
+});
+
 beforeAll(async () => {
   testEnv = await initializeTestEnvironment({
     projectId,
@@ -179,6 +187,41 @@ describe("subcolección ingresos", () => {
   });
 });
 
+describe("configuración del presupuesto", () => {
+  it("permite guardar y leer el presupuesto del propietario", async () => {
+    const db = testEnv.authenticatedContext(UID_A, VERIFICADO).firestore();
+    const presupuesto = db.doc(`usuarios/${UID_A}/configuracion/presupuesto`);
+
+    await assertSucceeds(presupuesto.set(presupuestoValido()));
+    await assertSucceeds(presupuesto.set(presupuestoValido({
+      modo: "INGRESOS_FIJOS",
+      montoManualCentavos: 0,
+    })));
+    await assertSucceeds(presupuesto.get());
+  });
+
+  it("rechaza modos y montos no válidos", async () => {
+    const db = testEnv.authenticatedContext(UID_A, VERIFICADO).firestore();
+    const presupuesto = db.doc(`usuarios/${UID_A}/configuracion/presupuesto`);
+
+    await assertFails(presupuesto.set(presupuestoValido({ modo: "OTRO" })));
+    await assertFails(presupuesto.set(presupuestoValido({ montoManualCentavos: -1 })));
+    await assertFails(presupuesto.set(presupuestoValido({ montoManualCentavos: 100000000001 })));
+    await assertFails(presupuesto.set(presupuestoValido({ avisoPorcentaje: 0 })));
+    await assertFails(presupuesto.set(presupuestoValido({ limitePorcentaje: 70 })));
+    await assertFails(presupuesto.set(presupuestoValido({ montoManualCentavos: "500" })));
+  });
+
+  it("rechaza documentos distintos de presupuesto y a otros usuarios", async () => {
+    const dbA = testEnv.authenticatedContext(UID_A, VERIFICADO).firestore();
+    const dbB = testEnv.authenticatedContext(UID_B, VERIFICADO).firestore();
+
+    await assertFails(dbA.doc(`usuarios/${UID_A}/configuracion/otra`).set(presupuestoValido()));
+    await assertFails(dbB.doc(`usuarios/${UID_A}/configuracion/presupuesto`).get());
+    await assertFails(dbB.doc(`usuarios/${UID_A}/configuracion/presupuesto`).set(presupuestoValido()));
+  });
+});
+
 describe("correo sin verificar", () => {
   it("permite crear el perfil durante el registro", async () => {
     const db = testEnv.authenticatedContext(UID_A, SIN_VERIFICAR).firestore();
@@ -194,15 +237,18 @@ describe("correo sin verificar", () => {
     await assertFails(db.doc(`usuarios/${UID_A}`).set(perfilValido("Otro")));
   });
 
-  it("no permite leer ni escribir gastos e ingresos", async () => {
+  it("no permite leer ni escribir gastos, ingresos ni presupuesto", async () => {
     const db = testEnv.authenticatedContext(UID_A, SIN_VERIFICAR).firestore();
     const gasto = db.doc(`usuarios/${UID_A}/gastos/g1`);
     const ingreso = db.doc(`usuarios/${UID_A}/ingresos/i1`);
+    const presupuesto = db.doc(`usuarios/${UID_A}/configuracion/presupuesto`);
 
     await assertFails(gasto.set(gastoValido()));
     await assertFails(gasto.get());
     await assertFails(ingreso.set(ingresoValido()));
     await assertFails(ingreso.get());
+    await assertFails(presupuesto.set(presupuestoValido()));
+    await assertFails(presupuesto.get());
   });
 
   it("permite los datos en cuanto el token trae email_verified", async () => {

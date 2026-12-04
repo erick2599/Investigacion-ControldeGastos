@@ -22,12 +22,20 @@ import com.example.controldegastos.R
 import com.example.controldegastos.databinding.ActivityMainBinding
 import com.example.controldegastos.databinding.DialogAgregarGastoBinding
 import com.example.controldegastos.databinding.DialogAgregarIngresoBinding
+import com.example.controldegastos.databinding.DialogPresupuestoBinding
+import com.example.controldegastos.domain.AnalisisCalculator
 import com.example.controldegastos.domain.Dinero
 import com.example.controldegastos.domain.ErrorValidacion
 import com.example.controldegastos.domain.Fechas
+import com.example.controldegastos.domain.Periodo
+import com.example.controldegastos.domain.Recurrencia
 import com.example.controldegastos.domain.Validador
 import com.example.controldegastos.model.Gasto
 import com.example.controldegastos.model.Ingreso
+import com.example.controldegastos.model.ModoPresupuesto
+import com.example.controldegastos.model.PresupuestoConfig
+import com.example.controldegastos.model.TipoGasto
+import com.example.controldegastos.model.TipoIngreso
 import com.example.controldegastos.viewModel.GastosUiState
 import com.example.controldegastos.viewModel.GastosViewModel
 import com.example.controldegastos.viewModel.TipoMovimiento
@@ -35,6 +43,8 @@ import com.example.controldegastos.viewModel.UiEvent
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.firebase.auth.FirebaseAuth
 import java.util.UUID
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
@@ -42,6 +52,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val KEY_DIALOGO_GASTO = "dialogo_gasto"
         private const val KEY_DIALOGO_INGRESO = "dialogo_ingreso"
+        private const val KEY_DIALOGO_PRESUPUESTO = "dialogo_presupuesto"
         private const val KEY_ID = "id"
         private const val KEY_TITULO = "titulo"
         private const val KEY_CONCEPTO = "concepto"
@@ -53,6 +64,14 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_RUTA_STORAGE = "ruta_storage"
         private const val KEY_URI_RECIBO = "uri_recibo"
         private const val KEY_TEXTO_RECIBO = "texto_recibo"
+        private const val KEY_MODO_PRESUPUESTO = "modo_presupuesto"
+        private const val KEY_MONTO_PRESUPUESTO = "monto_presupuesto"
+        private const val KEY_TIPO_INGRESO = "tipo_ingreso"
+        private const val KEY_TIPO_GASTO = "tipo_gasto"
+        private const val KEY_RECURRENTE = "recurrente"
+        private const val KEY_ORIGEN_FIJO = "origen_fijo"
+        private const val KEY_ULTIMO_MES = "ultimo_mes"
+        private const val PREFS_ALERTAS = "alertas_presupuesto"
     }
 
     private lateinit var binding: ActivityMainBinding
@@ -64,8 +83,14 @@ class MainActivity : AppCompatActivity() {
     private var actualizarTextoRecibo: ((String) -> Unit)? = null
     private var dialogoGastoBinding: DialogAgregarGastoBinding? = null
     private var dialogoIngresoBinding: DialogAgregarIngresoBinding? = null
+    private var dialogoPresupuestoBinding: DialogPresupuestoBinding? = null
     private var gastoEditando: Gasto? = null
     private var ingresoEditando: Ingreso? = null
+
+    private val prefsAlertas by lazy {
+        getSharedPreferences(PREFS_ALERTAS, MODE_PRIVATE)
+    }
+    private var modoPresupuestoDialogo = ModoPresupuesto.MANUAL
 
     private val seleccionarFotoGaleria = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -88,6 +113,7 @@ class MainActivity : AppCompatActivity() {
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        aplicarInsetsSeguros(binding.root)
 
         configurarLista()
         configurarAcciones()
@@ -131,6 +157,8 @@ class MainActivity : AppCompatActivity() {
                 TipoMovimiento.INGRESO -> mostrarDialogoAgregarIngreso()
             }
         }
+
+        binding.btnPresupuesto.setOnClickListener { mostrarDialogoPresupuesto() }
 
         binding.btnInformes.setOnClickListener {
             startActivity(Intent(this, InformesActivity::class.java))
@@ -177,20 +205,111 @@ class MainActivity : AppCompatActivity() {
         binding.fabAgregarGasto.contentDescription =
             getString(if (esGasto) R.string.agregar_gasto else R.string.agregar_ingreso)
 
-        binding.txtDineroDisponible.text = Dinero.formatear(estado.disponibleCentavos)
+        // Sin presupuesto, el número grande mantiene el significado histórico:
+        // ingresos del mes menos gastos del mes. Con presupuesto muestra lo que
+        // queda por gastar.
+        val disponibleMes = if (estado.sinPresupuesto) {
+            AnalisisCalculator.calcular(
+                estado.gastos,
+                estado.ingresos,
+                Periodo.MES_ACTUAL
+            ).balanceCentavos
+        } else {
+            estado.disponibleCentavos
+        }
+        binding.txtDineroDisponible.text = Dinero.formatear(disponibleMes)
         binding.txtDineroDisponible.setTextColor(
             ContextCompat.getColor(
                 this,
-                if (estado.disponibleCentavos < 0) R.color.rojo_gasto else R.color.verde_primario
+                if (disponibleMes < 0) R.color.rojo_gasto else R.color.verde_primario
             )
         )
-        binding.txtPresupuesto.text = Dinero.formatear(estado.presupuestoCentavos)
-        binding.txtTotalGastado.text = Dinero.formatear(estado.totalGastadoCentavos)
+
+        // Balance histórico: todo lo ingresado menos todo lo gastado. Sirve
+        // como referencia del ahorro acumulado, sin depender del presupuesto.
+        val balanceHistorico = AnalisisCalculator.calcular(
+            estado.gastos,
+            estado.ingresos,
+            Periodo.TODO
+        ).balanceCentavos
+        binding.txtBalanceHistorico.text = Dinero.formatear(balanceHistorico)
+        binding.txtBalanceHistorico.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (balanceHistorico < 0) R.color.rojo_gasto else R.color.verde_primario
+            )
+        )
+
+        renderizarPresupuesto(estado)
 
         movimientosAdapter.submitList(movimientos)
     }
 
+    /**
+     * El aviso visual es permanente: el progreso y el estado cambian de color al
+     * acercarse al límite, sin depender de haber mostrado el diálogo.
+     */
+    private fun renderizarPresupuesto(estado: GastosUiState) {
+        val config = estado.presupuestoConfig
+        val uso = estado.porcentajeUso
+        val sobreAviso = !estado.sinPresupuesto && uso >= config.avisoPorcentaje
+        val sobreLimite = !estado.sinPresupuesto && uso >= config.limitePorcentaje
+
+        binding.txtPresupuesto.text = if (estado.sinPresupuesto) {
+            getString(R.string.sin_presupuesto)
+        } else {
+            Dinero.formatear(estado.presupuestoCentavos)
+        }
+        binding.txtTotalGastado.text = Dinero.formatear(estado.totalGastadoCentavos)
+        binding.btnPresupuesto.setText(
+            if (estado.sinPresupuesto) R.string.definir_presupuesto else R.string.ajustar_presupuesto
+        )
+
+        binding.progressPresupuesto.progress = uso.coerceIn(0.0, 100.0).roundToInt()
+        val colorProgreso = when {
+            estado.sinPresupuesto -> R.color.borde
+            sobreLimite -> R.color.rojo_gasto
+            sobreAviso -> R.color.naranja_aviso
+            else -> R.color.verde_primario
+        }
+        binding.progressPresupuesto.setIndicatorColor(
+            ContextCompat.getColor(this, colorProgreso)
+        )
+
+        val porcentajeUso = getString(R.string.porcentaje_formato, uso)
+        val porcentajeAdherencia =
+            getString(R.string.porcentaje_formato, estado.adherencia)
+        binding.txtEstadoPresupuesto.text = when {
+            estado.sinPresupuesto -> getString(R.string.presupuesto_sin_definir)
+            uso > 100.0 -> getString(
+                R.string.estado_presupuesto_excedido,
+                porcentajeUso,
+                porcentajeAdherencia
+            )
+            else -> getString(
+                R.string.estado_presupuesto,
+                porcentajeUso,
+                porcentajeAdherencia
+            )
+        }
+        binding.txtEstadoPresupuesto.setTextColor(
+            ContextCompat.getColor(
+                this,
+                when {
+                    sobreLimite -> R.color.rojo_gasto
+                    sobreAviso -> R.color.naranja_aviso
+                    else -> R.color.texto_secundario
+                }
+            )
+        )
+    }
+
     private fun mostrarEvento(evento: UiEvent) {
+        if (evento is UiEvent.PresupuestoAlerta) {
+            mostrarAlertaPresupuesto(evento)
+            return
+        }
+
         val mensaje = when (evento) {
             UiEvent.GastoGuardado -> R.string.gasto_guardado
             UiEvent.IngresoGuardado -> R.string.ingreso_guardado
@@ -198,15 +317,68 @@ class MainActivity : AppCompatActivity() {
             UiEvent.IngresoActualizado -> R.string.ingreso_actualizado
             UiEvent.GastoEliminado -> R.string.gasto_eliminado
             UiEvent.IngresoEliminado -> R.string.ingreso_eliminado
+            UiEvent.PresupuestoGuardado -> R.string.presupuesto_guardado
             UiEvent.ErrorGuardarGasto -> R.string.error_guardar_gasto
             UiEvent.ErrorGuardarIngreso -> R.string.error_guardar_ingreso
             UiEvent.ErrorActualizarGasto -> R.string.error_actualizar_gasto
             UiEvent.ErrorActualizarIngreso -> R.string.error_actualizar_ingreso
             UiEvent.ErrorEliminarGasto -> R.string.error_eliminar_gasto
             UiEvent.ErrorEliminarIngreso -> R.string.error_eliminar_ingreso
+            UiEvent.ErrorGuardarPresupuesto -> R.string.error_guardar_presupuesto
             UiEvent.ErrorCargarDatos -> R.string.error_cargar_datos
+            is UiEvent.PresupuestoAlerta -> return
         }
         Toast.makeText(this, mensaje, Toast.LENGTH_SHORT).show()
+    }
+
+    /**
+     * Solo se muestra un diálogo por umbral y mes. El aviso visual de la tarjeta
+     * sigue activo aunque el diálogo ya se haya visto.
+     */
+    private fun mostrarAlertaPresupuesto(evento: UiEvent.PresupuestoAlerta) {
+        val clave = "umbral_${Recurrencia.claveMes(System.currentTimeMillis())}"
+        val umbralMostrado = prefsAlertas.getInt(clave, 0)
+        if (evento.umbral <= umbralMostrado) return
+        prefsAlertas.edit().putInt(clave, evento.umbral).apply()
+
+        val estado = viewModel.uiState.value
+        val porcentaje = getString(R.string.porcentaje_formato, evento.porcentajeUso)
+        val gastadoCentavos = (estado.presupuestoCentavos * evento.porcentajeUso / 100.0)
+            .roundToLong()
+        val gastado = Dinero.formatear(gastadoCentavos)
+        val presupuesto = Dinero.formatear(estado.presupuestoCentavos)
+        val excedente = (gastadoCentavos - estado.presupuestoCentavos).coerceAtLeast(0L)
+        val disponible = (estado.presupuestoCentavos - gastadoCentavos).coerceAtLeast(0L)
+
+        val esLimite = evento.umbral >= estado.presupuestoConfig.limitePorcentaje
+        val titulo = if (esLimite) {
+            R.string.limite_presupuesto_titulo
+        } else {
+            R.string.aviso_presupuesto_titulo
+        }
+        val mensaje = if (esLimite) {
+            getString(
+                R.string.limite_presupuesto_mensaje,
+                porcentaje,
+                gastado,
+                presupuesto,
+                Dinero.formatear(excedente)
+            )
+        } else {
+            getString(
+                R.string.aviso_presupuesto_mensaje,
+                porcentaje,
+                gastado,
+                presupuesto,
+                Dinero.formatear(disponible)
+            )
+        }
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle(titulo)
+            .setMessage(mensaje)
+            .setPositiveButton(R.string.entendido, null)
+            .show()
     }
 
     private fun editarMovimiento(movimiento: Movimiento) {
@@ -291,6 +463,129 @@ class MainActivity : AppCompatActivity() {
         }, 150L)
     }
 
+    private fun mostrarDialogoPresupuesto(estadoGuardado: Bundle? = null) {
+        val dialogo = DialogPresupuestoBinding.inflate(layoutInflater)
+        dialogoPresupuestoBinding = dialogo
+
+        val estado = viewModel.uiState.value
+        val config = estado.presupuestoConfig
+        var modo = estadoGuardado?.getString(KEY_MODO_PRESUPUESTO)
+            ?.let { guardado -> runCatching { ModoPresupuesto.valueOf(guardado) }.getOrNull() }
+            ?: config.modo
+
+        val alertDialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.titulo_dialogo_presupuesto)
+            .setView(dialogo.root)
+            .setCancelable(false)
+            .create()
+
+        alertDialog.setOnDismissListener { dialogoPresupuestoBinding = null }
+
+        val botones = mapOf(
+            ModoPresupuesto.MANUAL to R.id.btnModoManual,
+            ModoPresupuesto.INGRESOS_FIJOS to R.id.btnModoIngresosFijos,
+            ModoPresupuesto.PROMEDIO_GASTOS to R.id.btnModoPromedio
+        )
+
+        fun valorCalculado(): Long = when (modo) {
+            ModoPresupuesto.MANUAL -> 0L
+            ModoPresupuesto.INGRESOS_FIJOS -> estado.totalIngresosFijosCentavos
+            ModoPresupuesto.PROMEDIO_GASTOS -> estado.promedioGastosCentavos
+        }
+
+        fun actualizarVista() {
+            modoPresupuestoDialogo = modo
+            val esManual = modo == ModoPresupuesto.MANUAL
+            val calculado = valorCalculado()
+
+            dialogo.tilPresupuestoMonto.isVisible = esManual
+            dialogo.txtNotaPresupuesto.isVisible = esManual
+            dialogo.txtValorCalculado.isVisible = !esManual
+            dialogo.btnUsarCalculado.isVisible = !esManual && calculado > 0L
+            dialogo.txtValorCalculado.text = if (calculado > 0L) {
+                getString(R.string.presupuesto_calculado, Dinero.formatear(calculado))
+            } else {
+                getString(R.string.presupuesto_calculado_vacio)
+            }
+            dialogo.txtAyudaPresupuesto.setText(
+                when (modo) {
+                    ModoPresupuesto.MANUAL -> R.string.ayuda_presupuesto_manual
+                    ModoPresupuesto.INGRESOS_FIJOS -> R.string.ayuda_presupuesto_ingresos
+                    ModoPresupuesto.PROMEDIO_GASTOS -> R.string.ayuda_presupuesto_promedio
+                }
+            )
+        }
+
+        dialogo.grupoModoPresupuesto.check(botones.getValue(modo))
+        dialogo.grupoModoPresupuesto.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            modo = botones.entries.first { it.value == checkedId }.key
+            actualizarVista()
+        }
+
+        val montoInicial = estadoGuardado?.getString(KEY_MONTO_PRESUPUESTO)
+            ?: if (config.montoManualCentavos > 0L) {
+                montoEditableCentavos(config.montoManualCentavos)
+            } else {
+                ""
+            }
+        dialogo.etPresupuestoMonto.setText(montoInicial)
+        dialogo.etPresupuestoMonto.doAfterTextChanged {
+            dialogo.tilPresupuestoMonto.error = null
+        }
+
+        dialogo.btnUsarCalculado.setOnClickListener {
+            val calculado = valorCalculado()
+            if (calculado <= 0L) return@setOnClickListener
+            modo = ModoPresupuesto.MANUAL
+            dialogo.grupoModoPresupuesto.check(R.id.btnModoManual)
+            dialogo.etPresupuestoMonto.setText(montoEditableCentavos(calculado))
+            actualizarVista()
+        }
+
+        dialogo.btnCancelarPresupuesto.setOnClickListener { alertDialog.dismiss() }
+
+        dialogo.btnGuardarPresupuesto.setOnClickListener {
+            val montoCentavos = if (modo == ModoPresupuesto.MANUAL) {
+                val monto = Validador.parsearMonto(
+                    dialogo.etPresupuestoMonto.text?.toString().orEmpty()
+                )
+                when {
+                    monto == null || monto < 0.0 -> {
+                        dialogo.tilPresupuestoMonto.error =
+                            getString(R.string.error_presupuesto_monto)
+                        return@setOnClickListener
+                    }
+
+                    monto > Validador.MONTO_MAXIMO -> {
+                        dialogo.tilPresupuestoMonto.error =
+                            getString(R.string.error_presupuesto_excesivo)
+                        return@setOnClickListener
+                    }
+
+                    else -> Dinero.aCentavos(monto)
+                }
+            } else {
+                0L
+            }
+
+            // Al usar un modo calculado se conserva el último monto manual
+            // para que el usuario lo recupere si vuelve a "Manual".
+            val montoManual = if (modo == ModoPresupuesto.MANUAL) {
+                montoCentavos
+            } else {
+                config.montoManualCentavos
+            }
+            viewModel.guardarPresupuesto(
+                config.copy(modo = modo, montoManualCentavos = montoManual)
+            )
+            alertDialog.dismiss()
+        }
+
+        actualizarVista()
+        alertDialog.show()
+    }
+
     private fun mostrarDialogoAgregarGasto(
         gastoExistente: Gasto? = null,
         estadoGuardado: Bundle? = null
@@ -334,6 +629,52 @@ class MainActivity : AppCompatActivity() {
         dialogo.btnGuardar.setText(
             if (gastoEditando == null) R.string.guardar else R.string.guardar_cambios
         )
+
+        val tipoInicialGasto = estadoGuardado?.getString(KEY_TIPO_GASTO)
+            ?.let { guardado -> runCatching { TipoGasto.valueOf(guardado) }.getOrNull() }
+            ?: gastoEditando?.tipo
+            ?: TipoGasto.VARIABLE
+        val recurrenteInicialGasto = estadoGuardado?.getBoolean(KEY_RECURRENTE, false)
+            ?: gastoEditando?.recurrente
+            ?: false
+        val esGeneradoGasto = gastoEditando?.esGenerado == true
+
+        dialogo.grupoTipoGasto.check(
+            if (tipoInicialGasto == TipoGasto.FIJO) {
+                R.id.btnGastoFijo
+            } else {
+                R.id.btnGastoVariable
+            }
+        )
+        dialogo.swGastoRecurrente.isChecked =
+            tipoInicialGasto == TipoGasto.FIJO && recurrenteInicialGasto
+        dialogo.swGastoRecurrente.isEnabled =
+            tipoInicialGasto == TipoGasto.FIJO && !esGeneradoGasto
+        dialogo.txtAyudaRecurrenteGasto.isVisible =
+            tipoInicialGasto == TipoGasto.FIJO && recurrenteInicialGasto
+        dialogo.txtGastoGenerado.isVisible = esGeneradoGasto
+        if (esGeneradoGasto) {
+            dialogo.btnGastoFijo.isEnabled = false
+            dialogo.btnGastoVariable.isEnabled = false
+        }
+
+        dialogo.grupoTipoGasto.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            val esFijoGasto = checkedId == R.id.btnGastoFijo
+            dialogo.swGastoRecurrente.isEnabled = esFijoGasto && !esGeneradoGasto
+            if (!esFijoGasto) {
+                dialogo.swGastoRecurrente.isChecked = false
+            } else if (!esGeneradoGasto && !dialogo.swGastoRecurrente.isChecked) {
+                // Al marcar un gasto como fijo lo más común es que se repita.
+                dialogo.swGastoRecurrente.isChecked = true
+            }
+            dialogo.txtAyudaRecurrenteGasto.isVisible =
+                esFijoGasto && dialogo.swGastoRecurrente.isChecked
+        }
+        dialogo.swGastoRecurrente.setOnCheckedChangeListener { _, activo ->
+            dialogo.txtAyudaRecurrenteGasto.isVisible =
+                activo && dialogo.grupoTipoGasto.checkedButtonId == R.id.btnGastoFijo
+        }
 
         if (estadoGuardado != null) {
             dialogo.etTitulo.setText(estadoGuardado.getString(KEY_TITULO).orEmpty())
@@ -394,6 +735,7 @@ class MainActivity : AppCompatActivity() {
 
             val monto = Validador.parsearMonto(montoTexto) ?: return@setOnClickListener
             val sello = Fechas.ahora()
+            val esFijoGasto = dialogo.grupoTipoGasto.checkedButtonId == R.id.btnGastoFijo
             val gasto = Gasto(
                 id = gastoEditando?.id ?: UUID.randomUUID().toString(),
                 titulo = titulo,
@@ -402,7 +744,13 @@ class MainActivity : AppCompatActivity() {
                 fecha = gastoEditando?.fecha ?: sello.texto,
                 fechaMillis = gastoEditando?.fechaMillis ?: sello.millis,
                 rutaFotoRecibo = gastoEditando?.rutaFotoRecibo,
-                rutaReciboStorage = gastoEditando?.rutaReciboStorage
+                rutaReciboStorage = gastoEditando?.rutaReciboStorage,
+                tipo = if (esFijoGasto) TipoGasto.FIJO else TipoGasto.VARIABLE,
+                recurrente = esFijoGasto &&
+                    gastoEditando?.esGenerado != true &&
+                    dialogo.swGastoRecurrente.isChecked,
+                origenFijoId = gastoEditando?.origenFijoId,
+                ultimoMesGenerado = gastoEditando?.ultimoMesGenerado
             )
 
             if (gastoEditando == null) {
@@ -457,6 +805,34 @@ class MainActivity : AppCompatActivity() {
             ArrayAdapter(this, android.R.layout.simple_list_item_1, categorias)
         )
 
+        val tipoInicial = estadoGuardado?.getString(KEY_TIPO_INGRESO)
+            ?.let { guardado -> runCatching { TipoIngreso.valueOf(guardado) }.getOrNull() }
+            ?: ingresoEditando?.tipo
+            ?: TipoIngreso.VARIABLE
+        val recurrenteInicial = estadoGuardado?.getBoolean(KEY_RECURRENTE, false)
+            ?: ingresoEditando?.recurrente
+            ?: false
+        val esGenerado = ingresoEditando?.esGenerado == true
+
+        dialogo.grupoTipoIngreso.check(
+            if (tipoInicial == TipoIngreso.FIJO) {
+                R.id.btnIngresoFijo
+            } else {
+                R.id.btnIngresoVariable
+            }
+        )
+        dialogo.swIngresoRecurrente.isChecked =
+            tipoInicial == TipoIngreso.FIJO && recurrenteInicial
+        dialogo.swIngresoRecurrente.isEnabled =
+            tipoInicial == TipoIngreso.FIJO && !esGenerado
+        dialogo.txtAyudaRecurrente.isVisible =
+            tipoInicial == TipoIngreso.FIJO && recurrenteInicial
+        dialogo.txtIngresoGenerado.isVisible = esGenerado
+        if (esGenerado) {
+            dialogo.btnIngresoFijo.isEnabled = false
+            dialogo.btnIngresoVariable.isEnabled = false
+        }
+
         val alertDialog = MaterialAlertDialogBuilder(this)
             .setTitle(
                 if (ingresoEditando == null) {
@@ -472,6 +848,25 @@ class MainActivity : AppCompatActivity() {
         alertDialog.setOnDismissListener {
             dialogoIngresoBinding = null
             ingresoEditando = null
+        }
+
+        dialogo.grupoTipoIngreso.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            val esFijo = checkedId == R.id.btnIngresoFijo
+            dialogo.swIngresoRecurrente.isEnabled = esFijo && !esGenerado
+            if (!esFijo) {
+                dialogo.swIngresoRecurrente.isChecked = false
+            } else if (!esGenerado && !dialogo.swIngresoRecurrente.isChecked) {
+                // Al marcar un ingreso como fijo lo más común es que se repita.
+                dialogo.swIngresoRecurrente.isChecked = true
+            }
+            dialogo.txtAyudaRecurrente.isVisible =
+                esFijo && dialogo.swIngresoRecurrente.isChecked
+        }
+
+        dialogo.swIngresoRecurrente.setOnCheckedChangeListener { _, checked ->
+            dialogo.txtAyudaRecurrente.isVisible =
+                checked && dialogo.grupoTipoIngreso.checkedButtonId == R.id.btnIngresoFijo
         }
 
         dialogo.btnGuardarIngreso.setText(
@@ -523,13 +918,20 @@ class MainActivity : AppCompatActivity() {
 
             val monto = Validador.parsearMonto(montoTexto) ?: return@setOnClickListener
             val sello = Fechas.ahora()
+            val esFijo = dialogo.grupoTipoIngreso.checkedButtonId == R.id.btnIngresoFijo
             val ingreso = Ingreso(
                 id = ingresoEditando?.id ?: UUID.randomUUID().toString(),
                 concepto = concepto,
                 monto = monto,
                 categoria = categoria,
                 fecha = ingresoEditando?.fecha ?: sello.texto,
-                fechaMillis = ingresoEditando?.fechaMillis ?: sello.millis
+                fechaMillis = ingresoEditando?.fechaMillis ?: sello.millis,
+                tipo = if (esFijo) TipoIngreso.FIJO else TipoIngreso.VARIABLE,
+                recurrente = esFijo &&
+                    ingresoEditando?.esGenerado != true &&
+                    dialogo.swIngresoRecurrente.isChecked,
+                origenFijoId = ingresoEditando?.origenFijoId,
+                ultimoMesGenerado = ingresoEditando?.ultimoMesGenerado
             )
 
             if (ingresoEditando == null) {
@@ -585,11 +987,17 @@ class MainActivity : AppCompatActivity() {
     private fun montoEditable(monto: Double): String =
         Dinero.deCentavos(Dinero.aCentavos(monto)).stripTrailingZeros().toPlainString()
 
+    private fun montoEditableCentavos(centavos: Long): String =
+        Dinero.deCentavos(centavos).stripTrailingZeros().toPlainString()
+
     /** Reabre el formulario que estaba visible antes de girar el celular. */
     private fun restaurarDialogos(estado: Bundle?) {
         estado?.getBundle(KEY_DIALOGO_GASTO)?.let { mostrarDialogoAgregarGasto(estadoGuardado = it) }
         estado?.getBundle(KEY_DIALOGO_INGRESO)?.let {
             mostrarDialogoAgregarIngreso(estadoGuardado = it)
+        }
+        estado?.getBundle(KEY_DIALOGO_PRESUPUESTO)?.let {
+            mostrarDialogoPresupuesto(estadoGuardado = it)
         }
     }
 
@@ -614,6 +1022,17 @@ class MainActivity : AppCompatActivity() {
                     putLong(KEY_FECHA_MILLIS, gasto?.fechaMillis ?: 0L)
                     putString(KEY_RUTA_FOTO, gasto?.rutaFotoRecibo)
                     putString(KEY_RUTA_STORAGE, gasto?.rutaReciboStorage)
+                    putString(
+                        KEY_TIPO_GASTO,
+                        if (dialogo.grupoTipoGasto.checkedButtonId == R.id.btnGastoFijo) {
+                            TipoGasto.FIJO.name
+                        } else {
+                            TipoGasto.VARIABLE.name
+                        }
+                    )
+                    putBoolean(KEY_RECURRENTE, dialogo.swGastoRecurrente.isChecked)
+                    putString(KEY_ORIGEN_FIJO, gasto?.origenFijoId)
+                    putString(KEY_ULTIMO_MES, gasto?.ultimoMesGenerado)
                     putString(KEY_URI_RECIBO, uriReciboSeleccionado?.toString())
                     putString(
                         KEY_TEXTO_RECIBO,
@@ -637,6 +1056,30 @@ class MainActivity : AppCompatActivity() {
                     )
                     putString(KEY_FECHA, ingreso?.fecha)
                     putLong(KEY_FECHA_MILLIS, ingreso?.fechaMillis ?: 0L)
+                    putString(
+                        KEY_TIPO_INGRESO,
+                        if (dialogo.grupoTipoIngreso.checkedButtonId == R.id.btnIngresoFijo) {
+                            TipoIngreso.FIJO.name
+                        } else {
+                            TipoIngreso.VARIABLE.name
+                        }
+                    )
+                    putBoolean(KEY_RECURRENTE, dialogo.swIngresoRecurrente.isChecked)
+                    putString(KEY_ORIGEN_FIJO, ingreso?.origenFijoId)
+                    putString(KEY_ULTIMO_MES, ingreso?.ultimoMesGenerado)
+                }
+            )
+        }
+
+        dialogoPresupuestoBinding?.let { dialogo ->
+            outState.putBundle(
+                KEY_DIALOGO_PRESUPUESTO,
+                Bundle().apply {
+                    putString(KEY_MODO_PRESUPUESTO, modoPresupuestoDialogo.name)
+                    putString(
+                        KEY_MONTO_PRESUPUESTO,
+                        dialogo.etPresupuestoMonto.text?.toString().orEmpty()
+                    )
                 }
             )
         }
@@ -653,7 +1096,13 @@ class MainActivity : AppCompatActivity() {
             fecha = getString(KEY_FECHA).orEmpty(),
             fechaMillis = getLong(KEY_FECHA_MILLIS, 0L),
             rutaFotoRecibo = getString(KEY_RUTA_FOTO),
-            rutaReciboStorage = getString(KEY_RUTA_STORAGE)
+            rutaReciboStorage = getString(KEY_RUTA_STORAGE),
+            tipo = getString(KEY_TIPO_GASTO)
+                ?.let { guardado -> runCatching { TipoGasto.valueOf(guardado) }.getOrNull() }
+                ?: TipoGasto.VARIABLE,
+            recurrente = getBoolean(KEY_RECURRENTE, false),
+            origenFijoId = getString(KEY_ORIGEN_FIJO),
+            ultimoMesGenerado = getString(KEY_ULTIMO_MES)
         )
     }
 
@@ -666,7 +1115,13 @@ class MainActivity : AppCompatActivity() {
             monto = getString(KEY_MONTO)?.toDoubleOrNull() ?: 0.0,
             categoria = getString(KEY_CATEGORIA).orEmpty(),
             fecha = getString(KEY_FECHA).orEmpty(),
-            fechaMillis = getLong(KEY_FECHA_MILLIS, 0L)
+            fechaMillis = getLong(KEY_FECHA_MILLIS, 0L),
+            tipo = getString(KEY_TIPO_INGRESO)
+                ?.let { guardado -> runCatching { TipoIngreso.valueOf(guardado) }.getOrNull() }
+                ?: TipoIngreso.VARIABLE,
+            recurrente = getBoolean(KEY_RECURRENTE, false),
+            origenFijoId = getString(KEY_ORIGEN_FIJO),
+            ultimoMesGenerado = getString(KEY_ULTIMO_MES)
         )
     }
 

@@ -62,6 +62,69 @@
                 tools:ignore="LabelFor" />
         </com.google.android.material.textfield.TextInputLayout>
 
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:layout_marginBottom="4dp"
+            android:text="@string/tipo_gasto"
+            android:textColor="@color/texto_secundario"
+            android:textSize="12sp" />
+
+        <com.google.android.material.button.MaterialButtonToggleGroup
+            android:id="@+id/grupoTipoGasto"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:selectionRequired="true"
+            app:singleSelection="true">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnGastoFijo"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/gasto_fijo"
+                android:textSize="12sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnGastoVariable"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/gasto_variable"
+                android:textSize="12sp" />
+        </com.google.android.material.button.MaterialButtonToggleGroup>
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swGastoRecurrente"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/gasto_recurrente"
+            android:textColor="@color/texto_principal"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/txtAyudaRecurrenteGasto"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/gasto_recurrente_ayuda"
+            android:textColor="@color/texto_secundario"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/txtGastoGenerado"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/gasto_generado"
+            android:textColor="@color/verde_oscuro"
+            android:textSize="11sp"
+            android:visibility="gone"
+            tools:visibility="visible" />
+
         <Button
             android:id="@+id/btnAdjuntarRecibo"
             style="@style/Widget.Material3.Button.TextButton"

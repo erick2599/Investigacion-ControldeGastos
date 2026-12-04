@@ -6,6 +6,8 @@ import com.example.controldegastos.data.GastosRepository
 import com.example.controldegastos.domain.Periodo
 import com.example.controldegastos.model.Gasto
 import com.example.controldegastos.model.Ingreso
+import com.example.controldegastos.model.ModoPresupuesto
+import com.example.controldegastos.model.PresupuestoConfig
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,10 +31,12 @@ class GastosViewModelTest {
 
     @Test
     fun `calcula el balance en centavos`() = runTest {
-        repositorio.ingresosFlow.value = listOf(Ingreso(id = "i1", monto = 100.0))
+        repositorio.presupuestoFlow.value =
+            PresupuestoConfig(montoManualCentavos = 10_000L)
+        val ahora = System.currentTimeMillis()
         repositorio.gastosFlow.value = listOf(
-            Gasto(id = "g1", monto = 30.50),
-            Gasto(id = "g2", monto = 0.25)
+            Gasto(id = "g1", monto = 30.50, fechaMillis = ahora),
+            Gasto(id = "g2", monto = 0.25, fechaMillis = ahora)
         )
 
         val viewModel = GastosViewModel(repositorio)
@@ -94,6 +98,7 @@ class GastosViewModelTest {
 
         assertEquals(listOf(UiEvent.IngresoGuardado), eventos)
         assertEquals(1, repositorio.ingresosGuardados.size)
+        assertTrue(repositorio.sincronizaciones >= 1)
     }
 
     @Test
@@ -215,10 +220,82 @@ class GastosViewModelTest {
         assertEquals(6_000L, viewModel.informesUiState.value.resumen?.gastosCentavos)
     }
 
+    @Test
+    fun `emite alerta al cruzar el aviso del presupuesto`() = runTest {
+        repositorio.presupuestoFlow.value =
+            PresupuestoConfig(montoManualCentavos = 10_000L)
+        val eventos = mutableListOf<UiEvent>()
+        val viewModel = GastosViewModel(repositorio)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect { }
+        }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.eventos.collect { eventos.add(it) }
+        }
+        advanceUntilIdle()
+
+        viewModel.agregarGasto(
+            Gasto(id = "g1", monto = 85.0, fechaMillis = System.currentTimeMillis()),
+            null
+        )
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(UiEvent.GastoGuardado, UiEvent.PresupuestoAlerta(85.0, 80)),
+            eventos
+        )
+    }
+
+    @Test
+    fun `no emite alerta si el presupuesto esta desactivado`() = runTest {
+        val eventos = mutableListOf<UiEvent>()
+        val viewModel = GastosViewModel(repositorio)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect { }
+        }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.eventos.collect { eventos.add(it) }
+        }
+        advanceUntilIdle()
+
+        viewModel.agregarGasto(Gasto(id = "g1", monto = 85.0), null)
+        advanceUntilIdle()
+
+        assertEquals(listOf(UiEvent.GastoGuardado), eventos)
+    }
+
+    @Test
+    fun `guarda el presupuesto y usa el modo de ingresos fijos`() = runTest {
+        val eventos = mutableListOf<UiEvent>()
+        val viewModel = GastosViewModel(repositorio)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect { }
+        }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.eventos.collect { eventos.add(it) }
+        }
+
+        val ahora = System.currentTimeMillis()
+        repositorio.ingresosFlow.value = listOf(
+            Ingreso(id = "i1", monto = 500.0, tipo = com.example.controldegastos.model.TipoIngreso.FIJO, fechaMillis = ahora),
+            Ingreso(id = "i2", monto = 100.0, fechaMillis = ahora)
+        )
+        viewModel.guardarPresupuesto(
+            PresupuestoConfig(modo = ModoPresupuesto.INGRESOS_FIJOS)
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf(UiEvent.PresupuestoGuardado), eventos)
+        assertEquals(ModoPresupuesto.INGRESOS_FIJOS, repositorio.presupuestoFlow.value.modo)
+        assertEquals(50_000L, viewModel.uiState.value.presupuestoCentavos)
+        assertEquals(50_000L, viewModel.uiState.value.totalIngresosFijosCentavos)
+    }
+
     private class FakeGastosRepository : GastosRepository {
 
         val gastosFlow = MutableStateFlow<List<Gasto>>(emptyList())
         val ingresosFlow = MutableStateFlow<List<Ingreso>>(emptyList())
+        val presupuestoFlow = MutableStateFlow(PresupuestoConfig())
         val gastosGuardados = mutableListOf<Gasto>()
         val gastosActualizados = mutableListOf<Gasto>()
         val ingresosGuardados = mutableListOf<Ingreso>()
@@ -227,13 +304,34 @@ class GastosViewModelTest {
         val ingresosEliminados = mutableListOf<Ingreso>()
         var fallarEscritura = false
         var migracionEjecutada = false
+        var sincronizaciones = 0
         var nombreUsuario: String? = "Ana"
 
         override fun observarGastos(): Flow<List<Gasto>> = gastosFlow
 
         override fun observarIngresos(): Flow<List<Ingreso>> = ingresosFlow
 
+        override fun observarPresupuesto(): Flow<PresupuestoConfig> = presupuestoFlow
+
         override suspend fun obtenerNombreUsuario(): String? = nombreUsuario
+
+        override suspend fun guardarPresupuesto(config: PresupuestoConfig): Result<Unit> {
+            if (fallarEscritura) return Result.failure(IllegalStateException("fallo simulado"))
+            presupuestoFlow.value = config
+            return Result.success(Unit)
+        }
+
+        override suspend fun sincronizarIngresosFijos(): Result<Unit> {
+            if (fallarEscritura) return Result.failure(IllegalStateException("fallo simulado"))
+            sincronizaciones++
+            return Result.success(Unit)
+        }
+
+        override suspend fun sincronizarGastosFijos(): Result<Unit> {
+            if (fallarEscritura) return Result.failure(IllegalStateException("fallo simulado"))
+            sincronizaciones++
+            return Result.success(Unit)
+        }
 
         override suspend fun agregarGasto(gasto: Gasto, reciboUri: Uri?): Result<Gasto> {
             if (fallarEscritura) return Result.failure(IllegalStateException("fallo simulado"))

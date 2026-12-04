@@ -66,6 +66,25 @@ service cloud.firestore {
           request.resource.data.categoria.size() <= 80 &&
           montoValido();
       }
+
+      // Configuración del presupuesto mensual. Solo se admite el documento
+      // "presupuesto" y montos en centavos dentro del límite de la app.
+      match /configuracion/{documento} {
+        allow read, delete: if esPropietario();
+        allow create, update: if esPropietario() &&
+          documento == "presupuesto" &&
+          request.resource.data.modo is string &&
+          request.resource.data.modo in ["MANUAL", "INGRESOS_FIJOS", "PROMEDIO_GASTOS"] &&
+          request.resource.data.montoManualCentavos is int &&
+          request.resource.data.montoManualCentavos >= 0 &&
+          request.resource.data.montoManualCentavos <= 100000000000 &&
+          request.resource.data.avisoPorcentaje is int &&
+          request.resource.data.avisoPorcentaje >= 1 &&
+          request.resource.data.avisoPorcentaje <= 100 &&
+          request.resource.data.limitePorcentaje is int &&
+          request.resource.data.limitePorcentaje >= request.resource.data.avisoPorcentaje &&
+          request.resource.data.limitePorcentaje <= 100;
+      }
     }
 
     // Todo lo demás queda cerrado por defecto.

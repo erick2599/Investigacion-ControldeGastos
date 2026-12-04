@@ -8,6 +8,7 @@
     <color name="texto_principal">#333333</color>
     <color name="texto_secundario">#666666</color>
     <color name="rojo_gasto">#C62828</color>
+    <color name="naranja_aviso">#EF6C00</color>
     <color name="borde">#E0E0E0</color>
 
     <!-- Paleta para las gráficas de informes -->

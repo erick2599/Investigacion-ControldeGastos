@@ -18,14 +18,14 @@ val keystoreProperties = Properties().apply {
 
 android {
     namespace = "com.example.controldegastos"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.example.controldegastos"
+        applicationId = "com.erick2599.controldegastos"
         minSdk = 24
-        targetSdk = 34
-        versionCode = 5
-        versionName = "1.3"
+        targetSdk = 36
+        versionCode = 6
+        versionName = "1.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

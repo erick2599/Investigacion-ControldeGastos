@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
 import androidx.core.content.ContextCompat
 import com.example.controldegastos.R
+import com.example.controldegastos.domain.Balance
 import com.example.controldegastos.domain.Dinero
 import com.example.controldegastos.domain.Fechas
 import com.example.controldegastos.domain.ResumenAnalisis
@@ -32,7 +33,8 @@ object ReportePdf {
         context: Context,
         resumen: ResumenAnalisis,
         colorDe: (String, Boolean) -> Int,
-        textoPeriodo: String
+        textoPeriodo: String,
+        presupuesto: Balance? = null
     ): File {
         val documento = PdfDocument()
         val pagina = documento.startPage(
@@ -43,6 +45,9 @@ object ReportePdf {
 
         dibujarEncabezado(lienzo, context, textoPeriodo)
         var y = dibujarIndicadores(lienzo, context, resumen)
+        if (presupuesto != null) {
+            y = dibujarPresupuesto(lienzo, context, presupuesto, y + 16)
+        }
         y = dibujarDona(lienzo, context, resumen, colorDe, y + 24)
         y = dibujarBarras(
             lienzo,
@@ -147,6 +152,86 @@ object ReportePdf {
             lienzo.drawText(valor, x + 12, 166f, valorPaint)
         }
         return 188
+    }
+
+    private fun dibujarPresupuesto(
+        lienzo: Canvas,
+        context: Context,
+        presupuesto: Balance,
+        top: Int
+    ): Int {
+        lienzo.drawText(
+            context.getString(R.string.presupuesto_mes),
+            MARGEN.toFloat(),
+            top.toFloat(),
+            paint(14f, texto(context), bold = true)
+        )
+
+        if (presupuesto.sinPresupuesto) {
+            lienzo.drawText(
+                context.getString(R.string.presupuesto_no_definido),
+                MARGEN.toFloat(),
+                (top + 24).toFloat(),
+                paint(10f, gris(context))
+            )
+            return top + 42
+        }
+
+        val colorUso = if (presupuesto.porcentajeUso > 100.0) rojo(context) else verde(context)
+        val cajaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#F4F6F4")
+        }
+        lienzo.drawRoundRect(
+            RectF(MARGEN.toFloat(), (top + 8).toFloat(), (ANCHO - MARGEN).toFloat(), (top + 78).toFloat()),
+            10f,
+            10f,
+            cajaPaint
+        )
+
+        val anchoColumna = (ANCHO - 2 * MARGEN) / 3f
+        val valores = listOf(
+            context.getString(R.string.presupuesto) to Dinero.formatear(presupuesto.presupuestoCentavos),
+            context.getString(R.string.uso) to context.getString(
+                R.string.porcentaje_formato,
+                presupuesto.porcentajeUso
+            ),
+            context.getString(R.string.adherencia) to context.getString(
+                R.string.porcentaje_formato,
+                presupuesto.adherencia
+            )
+        )
+
+        valores.forEachIndexed { indice, (etiqueta, valor) ->
+            val x = MARGEN + indice * anchoColumna + 12
+            lienzo.drawText(etiqueta.ifBlank { "-" }, x, (top + 30).toFloat(), paint(9f, gris(context)))
+            lienzo.drawText(
+                valor,
+                x,
+                (top + 58).toFloat(),
+                paint(14f, if (indice == 1) colorUso else texto(context), bold = true)
+            )
+        }
+
+        val detalle = if (presupuesto.porcentajeUso > 100.0) {
+            context.getString(
+                R.string.presupuesto_excedido_detalle,
+                Dinero.formatear(presupuesto.totalGastadoCentavos),
+                Dinero.formatear((-presupuesto.disponibleCentavos).coerceAtLeast(0L))
+            )
+        } else {
+            context.getString(
+                R.string.presupuesto_detalle,
+                Dinero.formatear(presupuesto.totalGastadoCentavos),
+                Dinero.formatear(presupuesto.disponibleCentavos)
+            )
+        }
+        lienzo.drawText(
+            detalle,
+            MARGEN.toFloat(),
+            (top + 100).toFloat(),
+            paint(10f, gris(context))
+        )
+        return top + 118
     }
 
     private fun dibujarDona(

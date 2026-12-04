@@ -57,7 +57,7 @@ class MovimientosAdapter(
                 is Movimiento.GastoItem -> {
                     val gasto = movimiento.gasto
                     binding.txtTituloMovimiento.text = gasto.titulo
-                    binding.txtCategoriaMovimiento.text = gasto.categoriaLaboral
+                    binding.txtCategoriaMovimiento.text = etiquetaGasto(gasto)
                     binding.txtFechaMovimiento.text = gasto.fecha
                     binding.txtMontoMovimiento.text =
                         Dinero.formatearGasto(Dinero.aCentavos(gasto.monto))
@@ -85,7 +85,7 @@ class MovimientosAdapter(
                 is Movimiento.IngresoItem -> {
                     val ingreso = movimiento.ingreso
                     binding.txtTituloMovimiento.text = ingreso.concepto
-                    binding.txtCategoriaMovimiento.text = ingreso.categoria
+                    binding.txtCategoriaMovimiento.text = etiquetaIngreso(ingreso)
                     binding.txtFechaMovimiento.text = ingreso.fecha
                     binding.txtMontoMovimiento.text = contexto.getString(
                         R.string.formato_ingreso,
@@ -103,6 +103,36 @@ class MovimientosAdapter(
 
             binding.btnEditarMovimiento.setOnClickListener { onEditar(movimiento) }
             binding.btnEliminarMovimiento.setOnClickListener { onEliminar(movimiento) }
+        }
+
+        /** Añade una insignia para distinguir los gastos fijos de los variables. */
+        private fun etiquetaGasto(gasto: Gasto): String {
+            val contexto = binding.root.context
+            val insignia = when {
+                gasto.esPlantillaRecurrente -> R.string.gasto_fijo_recurrente
+                gasto.esFijo -> R.string.gasto_fijo_mensual
+                else -> null
+            }
+            return if (insignia == null) {
+                gasto.categoriaLaboral
+            } else {
+                "${gasto.categoriaLaboral} · ${contexto.getString(insignia)}"
+            }
+        }
+
+        /** Añade una insignia para distinguir los ingresos fijos de los variables. */
+        private fun etiquetaIngreso(ingreso: Ingreso): String {
+            val contexto = binding.root.context
+            val insignia = when {
+                ingreso.esPlantillaRecurrente -> R.string.ingreso_fijo_recurrente
+                ingreso.esFijo -> R.string.ingreso_fijo_mensual
+                else -> null
+            }
+            return if (insignia == null) {
+                ingreso.categoria
+            } else {
+                "${ingreso.categoria} · ${contexto.getString(insignia)}"
+            }
         }
     }
 

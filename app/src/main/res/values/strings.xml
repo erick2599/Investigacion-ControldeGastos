@@ -72,9 +72,9 @@
     <string name="bienvenida">¡Bienvenido!</string>
     <string name="bienvenida_usuario">¡Bienvenido, %1$s!</string>
     <string name="nombre_usuario_predeterminado">Usuario</string>
-    <string name="dinero_disponible">Dinero Disponible</string>
+    <string name="disponible_este_mes">Disponible este mes</string>
+    <string name="balance_historico">Balance histórico</string>
     <string name="presupuesto">Presupuesto</string>
-    <string name="total_gastado">Total Gastado</string>
     <string name="formato_ingreso">+%1$s</string>
     <string name="actividades_gastos">Gastos registrados</string>
     <string name="actividades_ingresos">Ingresos registrados</string>
@@ -158,6 +158,69 @@
     <string name="reporte_titulo">Resumen de gastos e ingresos por categoría</string>
     <string name="reporte_asunto">Reporte ControlDeGastos — %1$s</string>
     <string name="reporte_cuerpo">Adjunto el informe de %1$s.\n\nIngresos: %2$s\nGastos: %3$s\nBalance: %4$s</string>
+    <string name="reporte_cuerpo_presupuesto">Adjunto el informe de %1$s.\n\nIngresos: %2$s\nGastos: %3$s\nBalance: %4$s\n\nPresupuesto del mes: %5$s\nUso: %6$s · Adherencia: %7$s</string>
     <string name="reporte_generado">Generado por ControlDeGastos el %1$s</string>
     <string name="reporte_error">No se pudo generar el reporte. Intenta de nuevo.</string>
+
+    <!-- Presupuesto mensual -->
+    <string name="gastado_este_mes">Gastado este mes</string>
+    <string name="sin_presupuesto">Sin presupuesto</string>
+    <string name="definir_presupuesto">Definir</string>
+    <string name="ajustar_presupuesto">Ajustar</string>
+    <string name="estado_presupuesto">Uso %1$s · Adherencia %2$s</string>
+    <string name="estado_presupuesto_excedido">Excedido %1$s · Adherencia %2$s</string>
+    <string name="presupuesto_sin_definir">Define un presupuesto mensual para ver tu avance.</string>
+    <string name="presupuesto_guardado">Presupuesto actualizado</string>
+    <string name="error_guardar_presupuesto">No se pudo guardar el presupuesto</string>
+    <string name="aviso_presupuesto_titulo">Estás cerca del límite</string>
+    <string name="aviso_presupuesto_mensaje">Has usado el %1$s de tu presupuesto (%2$s de %3$s). Te quedan %4$s.</string>
+    <string name="limite_presupuesto_titulo">Presupuesto superado</string>
+    <string name="limite_presupuesto_mensaje">Has usado el %1$s de tu presupuesto (%2$s de %3$s). Te pasaste por %4$s.</string>
+    <string name="entendido">Entendido</string>
+
+    <!-- Diálogo de presupuesto -->
+    <string name="titulo_dialogo_presupuesto">Presupuesto mensual</string>
+    <string name="presupuesto_mensual">Presupuesto mensual</string>
+    <string name="modo_presupuesto">¿Cómo quieres calcularlo?</string>
+    <string name="modo_manual">Manual</string>
+    <string name="modo_ingresos_fijos">Ingresos fijos</string>
+    <string name="modo_promedio">Gasto habitual</string>
+    <string name="presupuesto_calculado">Calculado: %1$s</string>
+    <string name="presupuesto_calculado_vacio">Aún no hay datos suficientes para calcularlo.</string>
+    <string name="usar_valor_calculado">Usar este valor</string>
+    <string name="ayuda_presupuesto_manual">Escribe el monto máximo que quieres gastar cada mes.</string>
+    <string name="ayuda_presupuesto_ingresos">Se usará la suma de tus ingresos fijos del mes actual.</string>
+    <string name="ayuda_presupuesto_promedio">Se usará el promedio de tus últimos 3 meses con gastos.</string>
+    <string name="presupuesto_cero">Usa 0 si no quieres que la app te avise.</string>
+    <string name="error_presupuesto_monto">Ingresa un monto válido</string>
+    <string name="error_presupuesto_excesivo">El monto es demasiado grande</string>
+
+    <!-- Ingresos fijos y variables -->
+    <string name="tipo_ingreso">Tipo de ingreso</string>
+    <string name="ingreso_fijo">Fijo</string>
+    <string name="ingreso_variable">Variable</string>
+    <string name="ingreso_recurrente">Se repite cada mes</string>
+    <string name="ingreso_recurrente_ayuda">Se creará automáticamente un ingreso igual cada mes.</string>
+    <string name="ingreso_generado">Este ingreso se genera automáticamente cada mes.</string>
+    <string name="ingreso_fijo_recurrente">Fijo · recurrente</string>
+    <string name="ingreso_fijo_mensual">Fijo · mensual</string>
+
+    <!-- Gastos fijos y variables -->
+    <string name="tipo_gasto">Tipo de gasto</string>
+    <string name="gasto_fijo">Fijo</string>
+    <string name="gasto_variable">Variable</string>
+    <string name="gasto_recurrente">Se repite cada mes</string>
+    <string name="gasto_recurrente_ayuda">Se creará automáticamente un gasto igual cada mes.</string>
+    <string name="gasto_generado">Este gasto se genera automáticamente cada mes.</string>
+    <string name="gasto_fijo_recurrente">Fijo · recurrente</string>
+    <string name="gasto_fijo_mensual">Fijo · mensual</string>
+
+    <!-- Presupuesto en informes -->
+    <string name="presupuesto_mes">Presupuesto del mes</string>
+    <string name="presupuesto_uso">Uso: %1$s · Adherencia: %2$s</string>
+    <string name="uso">Uso</string>
+    <string name="adherencia">Adherencia</string>
+    <string name="presupuesto_detalle">Gastado %1$s · Disponible %2$s</string>
+    <string name="presupuesto_excedido_detalle">Gastado %1$s · Excedido %2$s</string>
+    <string name="presupuesto_no_definido">Sin presupuesto definido. Ajusta uno desde la pantalla principal.</string>
 </resources>
