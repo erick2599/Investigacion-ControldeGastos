@@ -8,7 +8,6 @@
     <string name="eliminar">Eliminar</string>
     <string name="editar">Editar</string>
     <string name="agregar">Agregar</string>
-    <string name="salir">Salir</string>
     <string name="cerrar_sesion">Cerrar sesión</string>
     <string name="ver_recibo">Ver recibo</string>
     <string name="campos_requeridos">Por favor, completa todos los campos</string>
@@ -85,6 +84,27 @@
     <string name="sin_gastos">Aún no hay gastos registrados.\nToca el botón + para agregar el primero.</string>
     <string name="sin_ingresos">Aún no hay ingresos registrados.\nToca el botón + para agregar el primero.</string>
     <string name="confirmar_cierre_sesion_mensaje">¿Seguro que deseas cerrar sesión?</string>
+
+    <!-- Cuenta -->
+    <string name="cuenta">Cuenta</string>
+    <string name="eliminar_cuenta">Eliminar cuenta</string>
+    <string name="politica_privacidad">Política de privacidad</string>
+    <string name="error_abrir_navegador">No se pudo abrir el navegador.</string>
+    <string name="url_politica_privacidad" translatable="false">https://controldegastosapp-3d716.web.app/privacidad</string>
+    <string name="eliminar_cuenta_mensaje">Esta acción es permanente y no se puede deshacer.\n\nSe eliminarán tu cuenta y todos tus datos: gastos, ingresos, presupuestos y recibos guardados.</string>
+    <string name="confirmar_identidad_titulo">Confirma tu identidad</string>
+    <string name="confirmar_identidad_mensaje">Por seguridad, escribe tu contraseña para eliminar la cuenta.</string>
+    <string name="contrasena_actual">Contraseña actual</string>
+    <string name="continuar">Continuar</string>
+    <string name="verificando">Verificando…</string>
+    <string name="error_contrasena_requerida">Escribe tu contraseña.</string>
+    <string name="error_contrasena_actual">La contraseña no es correcta.</string>
+    <string name="error_reauth">No se pudo verificar tu identidad: %1$s</string>
+    <string name="error_reauth_google">No se pudo verificar tu cuenta de Google. La cuenta no se eliminó.</string>
+    <string name="error_reauth_no_disponible">No se pudo verificar tu identidad con este método de inicio de sesión.</string>
+    <string name="eliminando_cuenta">Eliminando tu cuenta y tus datos…</string>
+    <string name="cuenta_eliminada">Tu cuenta y tus datos se eliminaron.</string>
+    <string name="error_eliminar_cuenta">No se pudo eliminar la cuenta. Revisa tu conexión e intenta de nuevo.</string>
 
     <!-- Diálogo de gasto -->
     <string name="titulo_dialogo_gasto">Registrar Nuevo Gasto</string>

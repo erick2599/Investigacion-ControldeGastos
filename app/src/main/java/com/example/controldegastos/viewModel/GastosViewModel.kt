@@ -73,6 +73,8 @@ sealed interface UiEvent {
     data object ErrorEliminarIngreso : UiEvent
     data object ErrorGuardarPresupuesto : UiEvent
     data object ErrorCargarDatos : UiEvent
+    data object CuentaEliminada : UiEvent
+    data object ErrorEliminarCuenta : UiEvent
 
     /** Se emite al guardar un gasto que cruza el aviso o el límite. */
     data class PresupuestoAlerta(val porcentajeUso: Double, val umbral: Int) : UiEvent
@@ -83,6 +85,7 @@ class GastosViewModel(
 ) : ViewModel() {
 
     private val _guardando = MutableStateFlow(false)
+    private val _eliminandoCuenta = MutableStateFlow(false)
     private val _eventos = MutableSharedFlow<UiEvent>(extraBufferCapacity = 4)
     val eventos: SharedFlow<UiEvent> = _eventos.asSharedFlow()
 
@@ -269,6 +272,25 @@ class GastosViewModel(
         }
     }
 
+    /**
+     * Borra la cuenta y todos sus datos. La reautenticación se hace en la
+     * pantalla antes de llamar aquí, porque Firebase la exige para eliminar.
+     */
+    fun eliminarCuenta() {
+        if (_guardando.value) return
+        viewModelScope.launch {
+            _guardando.value = true
+            _eliminandoCuenta.value = true
+            repositorio.eliminarCuenta()
+                .onSuccess { _eventos.emit(UiEvent.CuentaEliminada) }
+                .onFailure {
+                    _eliminandoCuenta.value = false
+                    _eventos.emit(UiEvent.ErrorEliminarCuenta)
+                }
+            _guardando.value = false
+        }
+    }
+
     fun cambiarTipo(tipo: TipoMovimiento) {
         _tipoSeleccionado.value = tipo
     }
@@ -297,15 +319,20 @@ class GastosViewModel(
 
     private fun <T> Flow<List<T>>.conManejoDeError(): Flow<List<T>> = catch { error ->
         if (error is CancellationException) throw error
-        Log.e(TAG, "No se pudieron cargar los datos", error)
-        _eventos.tryEmit(UiEvent.ErrorCargarDatos)
+        // Al eliminar la cuenta los listeners pierden permisos a propósito.
+        if (!_eliminandoCuenta.value) {
+            Log.e(TAG, "No se pudieron cargar los datos", error)
+            _eventos.tryEmit(UiEvent.ErrorCargarDatos)
+        }
         emit(emptyList())
     }
 
     private fun Flow<PresupuestoConfig>.conManejoDeErrorPresupuesto(): Flow<PresupuestoConfig> =
         catch { error ->
             if (error is CancellationException) throw error
-            Log.e(TAG, "No se pudo cargar el presupuesto", error)
+            if (!_eliminandoCuenta.value) {
+                Log.e(TAG, "No se pudo cargar el presupuesto", error)
+            }
             emit(PresupuestoConfig())
         }
 

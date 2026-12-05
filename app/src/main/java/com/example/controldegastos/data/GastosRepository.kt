@@ -43,4 +43,10 @@ interface GastosRepository {
 
     /** Copia los datos antiguos guardados por email a la ruta segura por UID. */
     suspend fun migrarDatosLegacy(): Result<Unit>
+
+    /**
+     * Elimina los recibos, los datos de Firestore y, al final, la cuenta de
+     * Firebase Auth. El usuario debe haberse reautenticado antes de llamarla.
+     */
+    suspend fun eliminarCuenta(): Result<Unit>
 }

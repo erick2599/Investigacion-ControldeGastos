@@ -391,6 +391,71 @@ class FirebaseGastosRepository(
     }
 
     /**
+     * Borra primero los recibos y los documentos del usuario y solo al final la
+     * cuenta de Authentication. Así, si algo falla, el usuario puede volver a
+     * iniciar sesión y reintentar la eliminación sin quedarse sin acceso.
+     */
+    override suspend fun eliminarCuenta(): Result<Unit> = resultado {
+        val usuario = auth.currentUser ?: error("No hay una sesión activa")
+        val uid = usuario.uid
+        val referencia = db.collection("usuarios").document(uid)
+
+        eliminarDatosDeUsuario(referencia)
+
+        // La ruta antigua por email puede quedar si la migración no llegó a
+        // correr. Se intenta borrar también, sin bloquear la eliminación.
+        val email = usuario.email?.trim()
+        if (!email.isNullOrBlank() && email != uid) {
+            listOf(email, email.lowercase()).distinct().forEach { candidato ->
+                if (candidato == uid) return@forEach
+                val legacy = db.collection("usuarios").document(candidato)
+                try {
+                    if (legacy.get().await().exists()) {
+                        eliminarDatosDeUsuario(legacy)
+                        legacy.delete().await()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "No se pudieron eliminar los datos antiguos", e)
+                }
+            }
+        }
+
+        referencia.delete().await()
+        usuario.delete().await()
+    }
+
+    private suspend fun eliminarDatosDeUsuario(referencia: DocumentReference) {
+        val gastos = referencia.collection("gastos").get().await().documents
+            .mapNotNull { documento ->
+                documento.toObject(Gasto::class.java)?.copy(id = documento.id)
+            }
+
+        // Sin los documentos no sabríamos qué archivos borrar de Storage.
+        gastos.forEach { gasto ->
+            gasto.rutaReciboStorage?.takeIf { it.isNotBlank() }?.let { ruta ->
+                eliminarRecibo(ruta)
+            }
+        }
+
+        eliminarColeccion(referencia.collection("gastos"))
+        eliminarColeccion(referencia.collection("ingresos"))
+        eliminarColeccion(referencia.collection("configuracion"))
+    }
+
+    private suspend fun eliminarRecibo(ruta: String) {
+        try {
+            storage.reference.child(ruta).delete().await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Un archivo ya desaparecido no debe impedir borrar la cuenta.
+            Log.w(TAG, "No se pudo eliminar el recibo $ruta", e)
+        }
+    }
+
+    /**
      * La versión antigua usaba el email tal como se escribió, sin normalizar.
      * Se prueban las dos variantes para no perder datos si había mayúsculas.
      */

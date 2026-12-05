@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package com.example.controldegastos.view
 
 import android.content.Intent
@@ -10,8 +12,12 @@ import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
@@ -22,7 +28,9 @@ import com.example.controldegastos.R
 import com.example.controldegastos.databinding.ActivityMainBinding
 import com.example.controldegastos.databinding.DialogAgregarGastoBinding
 import com.example.controldegastos.databinding.DialogAgregarIngresoBinding
+import com.example.controldegastos.databinding.DialogConfirmarContrasenaBinding
 import com.example.controldegastos.databinding.DialogPresupuestoBinding
+import com.example.controldegastos.databinding.DialogProgresoBinding
 import com.example.controldegastos.domain.AnalisisCalculator
 import com.example.controldegastos.domain.Dinero
 import com.example.controldegastos.domain.ErrorValidacion
@@ -40,12 +48,20 @@ import com.example.controldegastos.viewModel.GastosUiState
 import com.example.controldegastos.viewModel.GastosViewModel
 import com.example.controldegastos.viewModel.TipoMovimiento
 import com.example.controldegastos.viewModel.UiEvent
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInClient
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.firebase.auth.AuthCredential
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.GoogleAuthProvider
 import java.util.UUID
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 class MainActivity : AppCompatActivity() {
 
@@ -87,6 +103,16 @@ class MainActivity : AppCompatActivity() {
     private var gastoEditando: Gasto? = null
     private var ingresoEditando: Ingreso? = null
 
+    private var googleSignInClient: GoogleSignInClient? = null
+    private var dialogoProgreso: AlertDialog? = null
+    private var eliminandoCuenta = false
+
+    private val codigosCredencialesInvalidas = setOf(
+        "ERROR_WRONG_PASSWORD",
+        "ERROR_INVALID_CREDENTIALS",
+        "ERROR_INVALID_LOGIN_CREDENTIALS"
+    )
+
     private val prefsAlertas by lazy {
         getSharedPreferences(PREFS_ALERTAS, MODE_PRIVATE)
     }
@@ -99,6 +125,40 @@ class MainActivity : AppCompatActivity() {
             uriReciboSeleccionado = uri
             actualizarTextoRecibo?.invoke(getString(R.string.recibo_cargado))
             Toast.makeText(this, R.string.recibo_cargado, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private val launcherReautenticacionGoogle = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { resultado ->
+        if (resultado.resultCode != RESULT_OK) {
+            Toast.makeText(this, R.string.error_reauth_google, Toast.LENGTH_LONG).show()
+            return@registerForActivityResult
+        }
+
+        lifecycleScope.launch {
+            try {
+                val cuenta = GoogleSignIn.getSignedInAccountFromIntent(resultado.data).await()
+                val token = cuenta.idToken
+                if (token.isNullOrBlank()) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        R.string.error_reauth_google,
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@launch
+                }
+                reautenticar(
+                    GoogleAuthProvider.getCredential(token, null),
+                    esGoogle = true
+                )
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this@MainActivity,
+                    getString(R.string.error_reauth, e.localizedMessage.orEmpty()),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
 
@@ -164,7 +224,7 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(this, InformesActivity::class.java))
         }
 
-        binding.btnCerrarSesion.setOnClickListener { confirmarCierreSesion() }
+        binding.btnCerrarSesion.setOnClickListener { mostrarMenuCuenta() }
     }
 
     private fun observarEstado() {
@@ -305,12 +365,28 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun mostrarEvento(evento: UiEvent) {
-        if (evento is UiEvent.PresupuestoAlerta) {
-            mostrarAlertaPresupuesto(evento)
-            return
-        }
-
         val mensaje = when (evento) {
+            UiEvent.CuentaEliminada -> {
+                eliminandoCuenta = false
+                ocultarProgreso()
+                limpiarSesionLocal()
+                Toast.makeText(this, R.string.cuenta_eliminada, Toast.LENGTH_LONG).show()
+                irALogin()
+                return
+            }
+
+            UiEvent.ErrorEliminarCuenta -> {
+                eliminandoCuenta = false
+                ocultarProgreso()
+                Toast.makeText(this, R.string.error_eliminar_cuenta, Toast.LENGTH_LONG).show()
+                return
+            }
+
+            is UiEvent.PresupuestoAlerta -> {
+                mostrarAlertaPresupuesto(evento)
+                return
+            }
+
             UiEvent.GastoGuardado -> R.string.gasto_guardado
             UiEvent.IngresoGuardado -> R.string.ingreso_guardado
             UiEvent.GastoActualizado -> R.string.gasto_actualizado
@@ -326,7 +402,6 @@ class MainActivity : AppCompatActivity() {
             UiEvent.ErrorEliminarIngreso -> R.string.error_eliminar_ingreso
             UiEvent.ErrorGuardarPresupuesto -> R.string.error_guardar_presupuesto
             UiEvent.ErrorCargarDatos -> R.string.error_cargar_datos
-            is UiEvent.PresupuestoAlerta -> return
         }
         Toast.makeText(this, mensaje, Toast.LENGTH_SHORT).show()
     }
@@ -415,6 +490,218 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton(R.string.cancelar, null)
             .setPositiveButton(R.string.eliminar) { _, _ -> alConfirmar() }
             .show()
+    }
+
+    private fun abrirPoliticaPrivacidad() {
+        val intent = Intent(
+            Intent.ACTION_VIEW,
+            getString(R.string.url_politica_privacidad).toUri()
+        )
+        runCatching { startActivity(intent) }
+            .onFailure {
+                Toast.makeText(this, R.string.error_abrir_navegador, Toast.LENGTH_SHORT).show()
+            }
+    }
+
+    private fun mostrarMenuCuenta() {
+        PopupMenu(this, binding.btnCerrarSesion).apply {
+            menuInflater.inflate(R.menu.menu_cuenta, menu)
+            setOnMenuItemClickListener { item ->
+                when (item.itemId) {
+                    R.id.accion_privacidad -> {
+                        abrirPoliticaPrivacidad()
+                        true
+                    }
+
+                    R.id.accion_cerrar_sesion -> {
+                        confirmarCierreSesion()
+                        true
+                    }
+
+                    R.id.accion_eliminar_cuenta -> {
+                        confirmarEliminacionCuenta()
+                        true
+                    }
+
+                    else -> false
+                }
+            }
+        }.show()
+    }
+
+    private fun confirmarEliminacionCuenta() {
+        if (auth.currentUser == null) {
+            irALogin()
+            return
+        }
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.eliminar_cuenta)
+            .setMessage(R.string.eliminar_cuenta_mensaje)
+            .setNegativeButton(R.string.cancelar, null)
+            .setPositiveButton(R.string.eliminar_cuenta) { _, _ ->
+                solicitarReautenticacion()
+            }
+            .show()
+    }
+
+    /**
+     * Firebase exige una autenticación reciente para borrar la cuenta. Según
+     * el proveedor se pide la contraseña o se vuelve a elegir la cuenta Google.
+     */
+    private fun solicitarReautenticacion() {
+        val usuario = auth.currentUser ?: run {
+            irALogin()
+            return
+        }
+        val proveedores = usuario.providerData.map { it.providerId }
+
+        when {
+            "password" in proveedores -> mostrarDialogoContrasena()
+            "google.com" in proveedores -> iniciarReautenticacionGoogle()
+            else -> Toast.makeText(
+                this,
+                R.string.error_reauth_no_disponible,
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun mostrarDialogoContrasena(error: String? = null) {
+        val vista = DialogConfirmarContrasenaBinding.inflate(layoutInflater)
+        vista.tilContrasena.error = error
+
+        val dialogo = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.confirmar_identidad_titulo)
+            .setView(vista.root)
+            .setNegativeButton(R.string.cancelar, null)
+            .setPositiveButton(R.string.continuar, null)
+            .create()
+
+        dialogo.setOnShowListener {
+            val boton = dialogo.getButton(AlertDialog.BUTTON_POSITIVE)
+            boton.setOnClickListener {
+                val contrasena = vista.etContrasena.text?.toString().orEmpty()
+                if (contrasena.isBlank()) {
+                    vista.tilContrasena.error =
+                        getString(R.string.error_contrasena_requerida)
+                    return@setOnClickListener
+                }
+                dialogo.dismiss()
+                reautenticarConContrasena(contrasena)
+            }
+
+            vista.etContrasena.doAfterTextChanged { vista.tilContrasena.error = null }
+            vista.etContrasena.setOnEditorActionListener { _, _, _ ->
+                boton.performClick()
+                true
+            }
+            vista.etContrasena.requestFocus()
+        }
+        dialogo.show()
+    }
+
+    private fun reautenticarConContrasena(contrasena: String) {
+        val usuario = auth.currentUser ?: run {
+            irALogin()
+            return
+        }
+        val email = usuario.email
+        if (email.isNullOrBlank()) {
+            Toast.makeText(this, R.string.error_reauth_no_disponible, Toast.LENGTH_LONG).show()
+            return
+        }
+
+        reautenticar(
+            EmailAuthProvider.getCredential(email, contrasena),
+            esGoogle = false
+        )
+    }
+
+    private fun iniciarReautenticacionGoogle() {
+        val cliente = clienteGoogle()
+        if (cliente == null) {
+            Toast.makeText(this, R.string.error_reauth_no_disponible, Toast.LENGTH_LONG).show()
+            return
+        }
+        launcherReautenticacionGoogle.launch(cliente.signInIntent)
+    }
+
+    private fun clienteGoogle(): GoogleSignInClient? {
+        googleSignInClient?.let { return it }
+
+        val webClientId = getString(R.string.google_web_client_id)
+        if (webClientId.isBlank()) return null
+
+        val opciones = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestIdToken(webClientId)
+            .requestEmail()
+            .build()
+        return GoogleSignIn.getClient(this, opciones).also { googleSignInClient = it }
+    }
+
+    private fun reautenticar(credencial: AuthCredential, esGoogle: Boolean) {
+        val usuario = auth.currentUser ?: run {
+            irALogin()
+            return
+        }
+
+        mostrarProgreso(R.string.verificando)
+        lifecycleScope.launch {
+            try {
+                usuario.reauthenticate(credencial).await()
+                ocultarProgreso()
+                ejecutarEliminacionCuenta()
+            } catch (e: FirebaseAuthException) {
+                ocultarProgreso()
+                if (!esGoogle && e.errorCode in codigosCredencialesInvalidas) {
+                    mostrarDialogoContrasena(getString(R.string.error_contrasena_actual))
+                } else {
+                    val mensaje = if (esGoogle) {
+                        getString(R.string.error_reauth_google)
+                    } else {
+                        getString(R.string.error_reauth, e.localizedMessage.orEmpty())
+                    }
+                    Toast.makeText(this@MainActivity, mensaje, Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                ocultarProgreso()
+                Toast.makeText(
+                    this@MainActivity,
+                    getString(R.string.error_reauth, e.localizedMessage.orEmpty()),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun ejecutarEliminacionCuenta() {
+        if (eliminandoCuenta) return
+        eliminandoCuenta = true
+        mostrarProgreso(R.string.eliminando_cuenta)
+        viewModel.eliminarCuenta()
+    }
+
+    private fun mostrarProgreso(mensajeRes: Int) {
+        ocultarProgreso()
+        val vista = DialogProgresoBinding.inflate(layoutInflater)
+        vista.txtProgreso.setText(mensajeRes)
+        dialogoProgreso = MaterialAlertDialogBuilder(this)
+            .setView(vista.root)
+            .setCancelable(false)
+            .create()
+            .also { it.show() }
+    }
+
+    private fun ocultarProgreso() {
+        dialogoProgreso?.dismiss()
+        dialogoProgreso = null
+    }
+
+    private fun limpiarSesionLocal() {
+        prefsAlertas.edit { clear() }
+        googleSignInClient?.signOut()
+        runCatching { auth.signOut() }
     }
 
     private fun confirmarCierreSesion() {
@@ -1127,6 +1414,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         actualizarTextoRecibo = null
+        ocultarProgreso()
         super.onDestroy()
     }
 }

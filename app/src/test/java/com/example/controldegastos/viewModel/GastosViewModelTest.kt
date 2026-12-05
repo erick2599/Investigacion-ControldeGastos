@@ -291,6 +291,37 @@ class GastosViewModelTest {
         assertEquals(50_000L, viewModel.uiState.value.totalIngresosFijosCentavos)
     }
 
+    @Test
+    fun `emite evento al eliminar la cuenta`() = runTest {
+        val eventos = mutableListOf<UiEvent>()
+        val viewModel = GastosViewModel(repositorio)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.eventos.collect { eventos.add(it) }
+        }
+
+        viewModel.eliminarCuenta()
+        advanceUntilIdle()
+
+        assertEquals(listOf(UiEvent.CuentaEliminada), eventos)
+        assertTrue(repositorio.cuentaEliminada)
+    }
+
+    @Test
+    fun `emite error cuando falla la eliminacion de la cuenta`() = runTest {
+        repositorio.fallarEliminarCuenta = true
+        val eventos = mutableListOf<UiEvent>()
+        val viewModel = GastosViewModel(repositorio)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.eventos.collect { eventos.add(it) }
+        }
+
+        viewModel.eliminarCuenta()
+        advanceUntilIdle()
+
+        assertEquals(listOf(UiEvent.ErrorEliminarCuenta), eventos)
+        assertTrue(!repositorio.cuentaEliminada)
+    }
+
     private class FakeGastosRepository : GastosRepository {
 
         val gastosFlow = MutableStateFlow<List<Gasto>>(emptyList())
@@ -303,7 +334,9 @@ class GastosViewModelTest {
         val gastosEliminados = mutableListOf<Gasto>()
         val ingresosEliminados = mutableListOf<Ingreso>()
         var fallarEscritura = false
+        var fallarEliminarCuenta = false
         var migracionEjecutada = false
+        var cuentaEliminada = false
         var sincronizaciones = 0
         var nombreUsuario: String? = "Ana"
 
@@ -377,6 +410,14 @@ class GastosViewModelTest {
 
         override suspend fun migrarDatosLegacy(): Result<Unit> {
             migracionEjecutada = true
+            return Result.success(Unit)
+        }
+
+        override suspend fun eliminarCuenta(): Result<Unit> {
+            if (fallarEscritura || fallarEliminarCuenta) {
+                return Result.failure(IllegalStateException("fallo simulado"))
+            }
+            cuentaEliminada = true
             return Result.success(Unit)
         }
     }

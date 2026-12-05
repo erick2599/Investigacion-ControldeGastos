@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Política de privacidad · ControlDeGastos</title>
+    <meta name="description" content="Política de privacidad de ControlDeGastos: datos recopilados, uso, almacenamiento, seguridad y derechos del usuario.">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+    <div class="header-inner">
+        <a class="brand" href="index.html">
+            <span class="brand-mark" aria-hidden="true">$</span>
+            ControlDeGastos
+        </a>
+        <nav aria-label="Navegación principal">
+            <a href="index.html">Inicio</a>
+            <a href="privacidad.html" aria-current="page">Privacidad</a>
+            <a href="eliminar-cuenta.html">Eliminar cuenta</a>
+        </nav>
+    </div>
+</header>
+
+<main>
+    <h1>Política de privacidad</h1>
+    <p class="meta">Aplicación: ControlDeGastos (<span class="code">com.erick2599.controldegastos</span>)<br>
+        Última actualización: 4 de diciembre de 2026</p>
+
+    <p class="lead">Esta política explica qué información trata ControlDeGastos, con qué finalidad, dónde se guarda y cómo puedes acceder a ella o eliminarla. Al usar la aplicación aceptas las prácticas descritas en este documento.</p>
+
+    <h2>1. Responsable del tratamiento</h2>
+    <p>ControlDeGastos es desarrollada y mantenida por Erick Vlasdimir Gaitán Ramírez. Para cualquier consulta relacionada con privacidad o protección de datos puedes escribir a <a href="mailto:erick2599@gmail.com">erick2599@gmail.com</a>.</p>
+
+    <h2>2. Datos que recopilamos</h2>
+    <p>La aplicación solo recopila la información necesaria para funcionar:</p>
+
+    <h3>Datos de la cuenta</h3>
+    <ul>
+        <li><strong>Nombre y apellido:</strong> se solicitan al crear la cuenta y se usan para personalizar la app.</li>
+        <li><strong>Correo electrónico:</strong> identifica tu cuenta y permite iniciar sesión y recuperar la contraseña.</li>
+        <li><strong>Contraseña:</strong> se gestiona de forma cifrada mediante Firebase Authentication. El desarrollador no puede verla ni almacenarla.</li>
+        <li><strong>Identificador de usuario:</strong> un código interno generado por Firebase que asocia tus datos a tu cuenta.</li>
+        <li><strong>Cuenta de Google:</strong> si eliges iniciar sesión con Google, recibimos tu nombre y correo electrónico. No accedemos a Gmail, Drive, contactos ni a otros datos de tu cuenta de Google.</li>
+    </ul>
+
+    <h3>Datos financieros que tú introduces</h3>
+    <ul>
+        <li>Gastos e ingresos: concepto, monto, categoría, fecha, tipo (fijo o variable), recurrencia y notas.</li>
+        <li>Configuración del presupuesto mensual y del modo de presupuesto.</li>
+        <li>Imágenes de recibos que decidas adjuntar a un gasto.</li>
+    </ul>
+    <p>Esta información es introducida voluntariamente por ti. La app no se conecta a bancos ni obtiene datos financieros de forma automática.</p>
+
+    <h3>Datos almacenados solo en tu dispositivo</h3>
+    <ul>
+        <li>Preferencias de avisos de presupuesto.</li>
+        <li>Archivos PDF e imágenes temporales que generas al compartir un informe. Tú eliges con qué aplicación y con quién compartirlos.</li>
+    </ul>
+
+    <h2>3. Datos que no recopilamos</h2>
+    <ul class="checklist">
+        <li>No recopilamos ubicación, contactos, mensajes, llamadas ni calendario.</li>
+        <li>No accedemos a la cámara ni al micrófono. Las fotos de recibos se eligen manualmente desde el selector del sistema.</li>
+        <li>No usamos publicidad, analítica, perfilado ni seguimiento entre aplicaciones.</li>
+        <li>No vendemos ni alquilamos datos personales a terceros.</li>
+    </ul>
+
+    <h2>4. Para qué usamos los datos</h2>
+    <ul>
+        <li><strong>Prestar el servicio:</strong> guardar y mostrar tus movimientos, presupuestos e informes.</li>
+        <li><strong>Sincronizar tu información:</strong> que puedas recuperarla al iniciar sesión en otro dispositivo.</li>
+        <li><strong>Autenticarte y proteger tu cuenta:</strong> inicio de sesión, recuperación de contraseña y verificación de identidad antes de eliminar la cuenta.</li>
+        <li><strong>Atender solicitudes de soporte</strong> que nos envíes por correo electrónico.</li>
+    </ul>
+    <p>No usamos tus datos para tomar decisiones automatizadas con efectos legales ni para elaborar perfiles comerciales.</p>
+
+    <h2>5. Base legal</h2>
+    <p>Tratamos los datos porque son necesarios para ejecutar el servicio que solicitas al crear una cuenta y usar la app, porque tú los introduces voluntariamente y porque tenemos un interés legítimo en mantener la seguridad del servicio. Cuando la normativa aplicable lo exija, solicitaremos tu consentimiento.</p>
+
+    <h2>6. Dónde se almacenan y quién los trata</h2>
+    <p>La información se guarda en los servicios en la nube de Google Firebase:</p>
+    <ul>
+        <li><strong>Firebase Authentication:</strong> gestión de cuentas y credenciales.</li>
+        <li><strong>Cloud Firestore:</strong> gastos, ingresos, presupuesto y perfil.</li>
+        <li><strong>Cloud Storage:</strong> imágenes de recibos.</li>
+    </ul>
+    <p>Google LLC actúa como proveedor de infraestructura y trata los datos conforme a sus propias condiciones y medidas de seguridad. Estos servicios pueden procesar información en servidores ubicados fuera de tu país, con las garantías que Google aplica para las transferencias internacionales. Puedes consultar más información en la <a href="https://firebase.google.com/support/privacy" target="_blank" rel="noopener">política de privacidad de Firebase</a>.</p>
+    <p>No compartimos tus datos con otros terceros, salvo obligación legal o cuando tú eliges compartir un informe desde la app.</p>
+
+    <h2>7. Seguridad</h2>
+    <ul>
+        <li>Las comunicaciones entre la app y Firebase viajan cifradas mediante HTTPS/TLS.</li>
+        <li>Cada usuario solo puede acceder a sus propios datos. Las reglas de seguridad de Firestore y Cloud Storage están configuradas para impedir el acceso a información de otras cuentas.</li>
+        <li>Las contraseñas las gestiona Firebase Authentication y nunca se almacenan en texto plano.</li>
+    </ul>
+    <p>Ningún sistema es completamente infalible, pero aplicamos medidas razonables para proteger tu información.</p>
+
+    <h2>8. Conservación de los datos</h2>
+    <p>Conservamos tus datos mientras tu cuenta esté activa. Cuando eliminas la cuenta, borramos los recibos, los movimientos, la configuración, el perfil y la cuenta de autenticación. Los datos se eliminan de los sistemas activos de inmediato; Google puede conservar copias de seguridad cifradas por un periodo limitado antes de su eliminación definitiva.</p>
+    <p>También podemos conservar información mínima durante el tiempo necesario para cumplir obligaciones legales o resolver reclamaciones.</p>
+
+    <h2>9. Tus derechos</h2>
+    <p>Puedes ejercer los siguientes derechos:</p>
+    <ul>
+        <li><strong>Acceso:</strong> consultar los datos que tienes guardados directamente en la app.</li>
+        <li><strong>Rectificación:</strong> editar o corregir tus movimientos y tu perfil desde la aplicación.</li>
+        <li><strong>Supresión:</strong> eliminar tu cuenta y todos tus datos desde <em>Cuenta → Eliminar cuenta</em>, o solicitarlo por correo.</li>
+        <li><strong>Portabilidad:</strong> generar informes en PDF con tus movimientos desde la sección de informes.</li>
+        <li><strong>Oposición y limitación:</strong> escribirnos para solicitar la limitación del tratamiento o presentar una reclamación.</li>
+    </ul>
+    <p>Para ejercer estos derechos fuera de la app, escríbenos a <a href="mailto:erick2599@gmail.com">erick2599@gmail.com</a> desde el correo asociado a tu cuenta. Responderemos en un plazo máximo de 30 días. También puedes presentar una reclamación ante la autoridad de protección de datos de tu país; en Panamá, ante la Autoridad Nacional de Transparencia y Acceso a la Información (ANTAI), conforme a la Ley 81 de 2019.</p>
+
+    <h2>10. Menores de edad</h2>
+    <p>ControlDeGastos no está dirigida a menores de 13 años y no recopila conscientemente datos de menores. Si crees que un menor nos ha proporcionado información, escríbenos y la eliminaremos.</p>
+
+    <h2>11. Enlaces y servicios de terceros</h2>
+    <p>La app puede abrir aplicaciones externas cuando decides compartir un informe o enviar un correo. Esas aplicaciones tienen sus propias políticas de privacidad, que no controlamos. La app no contiene anuncios ni enlaces de afiliados.</p>
+
+    <h2>12. Cambios en esta política</h2>
+    <p>Podemos actualizar esta política para reflejar cambios en la aplicación o en la normativa. Publicaremos la versión vigente en esta misma página e indicaremos la fecha de la última actualización. Si el cambio es importante, lo comunicaremos dentro de la app o por correo electrónico.</p>
+
+    <h2>13. Contacto</h2>
+    <p>Para dudas, solicitudes o reclamaciones relacionadas con esta política:</p>
+    <ul>
+        <li>Correo: <a href="mailto:erick2599@gmail.com">erick2599@gmail.com</a></li>
+        <li>Desarrollador: Erick Vlasdimir Gaitán Ramírez</li>
+        <li>Eliminación de cuenta: <a href="eliminar-cuenta.html">consulta las instrucciones</a></li>
+    </ul>
+</main>
+
+<footer>
+    <div class="footer-inner">
+        <p>ControlDeGastos · Última actualización: 4 de diciembre de 2026</p>
+        <p><a href="index.html">Inicio</a> · <a href="eliminar-cuenta.html">Eliminar cuenta</a></p>
+    </div>
+</footer>
+</body>
+</html>
